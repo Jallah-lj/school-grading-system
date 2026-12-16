@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { AbsencePicker } from '../components/AbsencePicker';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
+import { MarkHistoryModal } from '../components/MarkHistoryModal';
 import { MarksImportModal } from '../components/MarksImportModal';
 import { useToast } from '../components/toast';
 import { EmptyState, Modal, PageHeader, Spinner, TableSkeleton } from '../components/ui';
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import {
+  ABSENCES,
+  cellText,
+  isAbsence,
+  markText,
+  parseMark,
+  toMark,
+  typeIntoCell,
+} from '../lib/marks';
 import {
   gradeDraftKey,
   getOfflineDraft,
@@ -41,6 +52,9 @@ const STAGES: { status: GradeStatus; label: string }[] = [
   { status: 'PUBLISHED', label: 'Published' },
 ];
 
+const isOverMax = (value: string | undefined, maxScore: number) =>
+  value !== undefined && value !== '' && Number(value) > maxScore;
+
 /** Where this marks sheet is on its way to families. */
 function SheetStage({ status }: { status: GradeStatus }) {
   const at = Math.max(
@@ -70,6 +84,18 @@ function SheetStage({ status }: { status: GradeStatus }) {
   );
 }
 
+interface ActiveCell {
+  studentId: string;
+  componentId: string;
+  el: HTMLInputElement;
+}
+
+const Key = ({ children }: { children: string }) => (
+  <kbd className="rounded border border-stone-300 bg-white px-1.5 font-sans text-xs font-semibold dark:border-stone-600 dark:bg-stone-800">
+    {children}
+  </kbd>
+);
+
 export default function GradeEntry() {
   const toast = useToast();
   const { hasRole, user } = useAuth();
@@ -97,6 +123,12 @@ export default function GradeEntry() {
   const editVersionRef = useRef(0);
   const lastFailedVersionRef = useRef<number | null>(null);
   const saveInFlightRef = useRef(false);
+  /** Reason for changing marks that were submitted before. */
+  const reasonRef = useRef<string | undefined>(undefined);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [activeCell, setActiveCell] = useState<ActiveCell | null>(null);
 
   // ── Reference data ----------------------------------------
   const { data: year } = useQuery(
@@ -170,7 +202,7 @@ export default function GradeEntry() {
       next[s.id] = {};
       for (const c of grid.components) {
         const entry = grid.entries[s.id]?.[c.id];
-        next[s.id][c.id] = entry ? String(entry.score) : '';
+        next[s.id][c.id] = entry ? (entry.absence ?? String(entry.score)) : '';
       }
     }
     const offline = getOfflineDraft(gradeDraftKey(classId, subjectId, semesterId));
@@ -183,6 +215,7 @@ export default function GradeEntry() {
           }
         }
       }
+      reasonRef.current = offline.payload.reason;
       setDirty(true);
       setSaveState('queued');
     } else {
@@ -193,7 +226,7 @@ export default function GradeEntry() {
   }, [grid, classId, subjectId, semesterId]);
 
   const setCell = (studentId: string, componentId: string, value: string) => {
-    if (!/^\d*\.?\d*$/.test(value)) return;
+    if ((cells[studentId]?.[componentId] ?? '') === value) return;
     setCells((m) => ({ ...m, [studentId]: { ...m[studentId], [componentId]: value } }));
     editVersionRef.current += 1;
     setDirty(true);
@@ -240,8 +273,8 @@ export default function GradeEntry() {
         vals.forEach((rawVal, dc) => {
           const comp = grid.components[col + dc];
           if (!comp) return;
-          const v = rawVal.trim();
-          if (v === '' || !/^\d*\.?\d*$/.test(v)) return; // keep existing on blank/junk
+          const v = parseMark(rawVal);
+          if (!v) return; // keep existing on blank/junk
           next[s.id][comp.id] = v;
         });
       });
@@ -253,9 +286,12 @@ export default function GradeEntry() {
 
   const applyFill = () => {
     if (!fillComp || !grid || fillValue === '') return;
-    const v = Number(fillValue);
-    if (!Number.isFinite(v) || v < 0 || v > fillComp.maxScore) {
-      toast('error', `Value must be between 0 and ${fillComp.maxScore}`);
+    const value = parseMark(fillValue);
+    if (!value || isOverMax(value, fillComp.maxScore)) {
+      toast(
+        'error',
+        `Use a mark from 0 to ${fillComp.maxScore}, or Absent, Excused or Not submitted`,
+      );
       return;
     }
     const targets = grid.students.filter(
@@ -264,35 +300,32 @@ export default function GradeEntry() {
     const count = targets.length;
     setCells((prev) => {
       const next: CellMap = { ...prev };
-      for (const s of targets) next[s.id] = { ...next[s.id], [fillComp.id]: fillValue };
+      for (const s of targets) next[s.id] = { ...next[s.id], [fillComp.id]: value };
       return next;
     });
     editVersionRef.current += 1;
     setDirty(true);
     toast(
       'success',
-      `${fillComp.name} = ${fillValue} applied to ${count} student${count === 1 ? '' : 's'}`,
+      `${fillComp.name}: ${markText(toMark(value))} for ${count} student${count === 1 ? '' : 's'}`,
     );
     setFillComp(null);
   };
 
   // Live weighted preview per student
   const preview = (studentId: string): string => {
-    if (!grid) return '';
-    const totalWeight = grid.components.reduce((a, c) => a + c.weight, 0);
-    if (totalWeight === 0) return '';
-    const earned = grid.components.reduce((a, c) => {
-      const raw = cells[studentId]?.[c.id];
-      const score = raw === '' || raw === undefined ? 0 : Number(raw);
+    // Excused work is left out and the other weights are scaled up, as on the server.
+    const counted = (grid?.components ?? []).filter((c) => cells[studentId]?.[c.id] !== 'EXCUSED');
+    const totalWeight = counted.reduce((a, c) => a + c.weight, 0);
+    if (totalWeight === 0) return 'Excused';
+    const earned = counted.reduce((a, c) => {
+      const score = Number(cells[studentId]?.[c.id] ?? '');
       return (
         a + (Number.isFinite(score) ? (c.weight * Math.min(score, c.maxScore)) / c.maxScore : 0)
       );
     }, 0);
     return ((earned / totalWeight) * 100).toFixed(1);
   };
-
-  const isOverMax = (value: string | undefined, maxScore: number) =>
-    value !== undefined && value !== '' && Number(value) > maxScore;
 
   const progress = useMemo(() => {
     let filled = 0;
@@ -329,11 +362,11 @@ export default function GradeEntry() {
           grid.components
             .filter((c) => !isOverMax(cells[s.id]?.[c.id], c.maxScore))
             .map((c) => {
-              const v = cells[s.id]?.[c.id] ?? '';
-              return [c.id, v === '' ? null : Number(v)];
+              return [c.id, toMark(cells[s.id]?.[c.id] ?? '')];
             }),
         ),
       })),
+      reason: reasonRef.current,
     };
     // A draft is stored locally before any request, so closing the app or losing
     // signal cannot discard marks typed on a phone.
@@ -376,12 +409,15 @@ export default function GradeEntry() {
 
   const status = grid?.status ?? 'EMPTY';
   const editable = grid?.editable ?? false;
+  const requiresReason = grid?.requiresReason ?? false;
 
   // Auto-save drafts ~2s after the teacher stops typing.
   useEffect(() => {
     if (
       !dirty ||
       !editable ||
+      // Submitted marks are only changed on purpose, with a reason, never by auto-save.
+      requiresReason ||
       !ready ||
       saving ||
       lastFailedVersionRef.current === editVersionRef.current
@@ -397,23 +433,42 @@ export default function GradeEntry() {
     }, 1800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cells, dirty, editable, ready, saving]);
+  }, [cells, dirty, editable, requiresReason, ready, saving]);
 
   // Retry the locally queued draft as soon as the browser regains a connection.
   useEffect(() => {
     const sync = () => {
-      if (dirty && editable && ready)
+      if (dirty && editable && ready && (!requiresReason || reasonRef.current))
         void save(true).then((ok) => setSaveState(ok ? 'saved' : 'queued'));
     };
     window.addEventListener('online', sync);
     return () => window.removeEventListener('online', sync);
     // save intentionally reads the current grid/cells from this render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, editable, ready, cells]);
+  }, [dirty, editable, requiresReason, ready, cells]);
 
   const manualSave = async () => {
+    if (requiresReason) {
+      setReason('');
+      setReasonOpen(true);
+      return;
+    }
     const ok = await save();
     setSaveState(ok ? (navigator.onLine ? 'saved' : 'queued') : 'error');
+  };
+
+  const saveWithReason = async () => {
+    reasonRef.current = reason.trim();
+    const ok = await save();
+    if (!ok) return; // the error is already on screen; keep what was typed
+    setReasonOpen(false);
+    if (navigator.onLine) {
+      reasonRef.current = undefined;
+      setSaveState('saved');
+      void refetch(); // a corrected mark goes back to draft, so the stage may change
+    } else {
+      setSaveState('queued');
+    }
   };
 
   const downloadMarksTemplate = async () => {
@@ -433,7 +488,7 @@ export default function GradeEntry() {
     setActing(true);
     try {
       if (confirm === 'submit') {
-        if (dirty && !(await save())) return;
+        if (dirty && !requiresReason && !(await save())) return;
         const { data } = await api.post('/grades/submit', { classId, subjectId, semesterId });
         toast('success', `${data.submitted} marks submitted for approval`);
       } else if (confirm === 'approve') {
@@ -592,6 +647,11 @@ export default function GradeEntry() {
               >
                 <Icon name="upload" size={16} /> Import marks
               </button>
+              {requiresReason && (
+                <button className="btn-secondary" onClick={() => setHistoryOpen(true)}>
+                  <Icon name="clock" size={16} /> Change history
+                </button>
+              )}
             </div>
           </div>
           {!editable && status !== 'EMPTY' && (
@@ -601,6 +661,28 @@ export default function GradeEntry() {
                 ? 'These marks are approved. Only an administrator can change them.'
                 : 'These marks are published and locked.'}
             </p>
+          )}
+
+          {editable && grid.students.length > 0 && grid.components.length > 0 && (
+            <div className="space-y-1 text-sm text-stone-700 dark:text-stone-300">
+              {requiresReason && (
+                <p className="font-semibold text-stone-900 dark:text-white">
+                  These marks were submitted before, so changes need a reason and are kept in the
+                  history.
+                </p>
+              )}
+              <p className="pointer-coarse:hidden">
+                No score? Type <Key>A</Key> for absent, <Key>E</Key> for excused or <Key>N</Key> for
+                not submitted. Press Enter for the next student, or paste cells from Excel.
+              </p>
+              <p className="hidden pointer-coarse:block">
+                No score? Tap the box, then choose Absent, Excused or Not submitted.
+              </p>
+              <p className="text-stone-600 dark:text-stone-400">
+                Excused work is left out of the total. Absent, not submitted and blank count as
+                zero.
+              </p>
+            </div>
           )}
 
           {grid.components.length === 0 ? (
@@ -683,12 +765,29 @@ export default function GradeEntry() {
                                   }}
                                   type="text"
                                   inputMode="decimal"
-                                  className="input mx-auto w-20 px-2 text-center tabular-nums"
-                                  value={value}
+                                  className={cx(
+                                    'input mx-auto w-20 px-1.5 text-center tabular-nums',
+                                    isAbsence(value) &&
+                                      'font-medium text-amber-900 dark:text-amber-300',
+                                  )}
+                                  value={cellText(value)}
                                   disabled={!editable}
                                   aria-label={`${c.name} for ${s.name}, out of ${c.maxScore}`}
+                                  title={isAbsence(value) ? markText(value) : undefined}
                                   aria-invalid={over}
-                                  onChange={(e) => setCell(s.id, c.id, e.target.value)}
+                                  onChange={(e) => {
+                                    const next = typeIntoCell(value, e.target.value);
+                                    if (next !== undefined) setCell(s.id, c.id, next);
+                                  }}
+                                  onFocus={(e) => {
+                                    if (isAbsence(value)) e.currentTarget.select();
+                                    setActiveCell({
+                                      studentId: s.id,
+                                      componentId: c.id,
+                                      el: e.currentTarget,
+                                    });
+                                  }}
+                                  onBlur={() => setActiveCell(null)}
                                   onKeyDown={(e) => handleCellKeyDown(e, si, ci)}
                                   onPaste={(e) => handlePaste(e, si, ci)}
                                 />
@@ -731,12 +830,6 @@ export default function GradeEntry() {
               </div>
             </div>
           )}
-          {editable && grid.students.length > 0 && (
-            <p className="hidden text-sm text-stone-600 dark:text-stone-400 md:block">
-              Press Enter for the next student and Shift + Enter to go back. You can also paste a
-              block of cells straight from Excel.
-            </p>
-          )}
 
           {/* Stays in reach however long the class list is. */}
           {grid.students.length > 0 && grid.components.length > 0 && (
@@ -755,13 +848,13 @@ export default function GradeEntry() {
                       {progress.overMax} {progress.overMax === 1 ? 'mark is' : 'marks are'} above
                       the maximum and not saved
                     </span>
-                  ) : saveState === 'dirty' ? (
+                  ) : saveState === 'dirty' && !requiresReason ? (
                     'Unsaved changes'
                   ) : saveState === 'saving' ? (
                     <span className="flex items-center gap-1.5">
                       <Spinner className="h-4 w-4 text-brand-700 dark:text-brand-300" /> Saving
                     </span>
-                  ) : saveState === 'saved' ? (
+                  ) : saveState === 'saved' && !dirty ? (
                     'All changes saved'
                   ) : saveState === 'queued' ? (
                     <span className="text-amber-800 dark:text-amber-400">
@@ -771,6 +864,12 @@ export default function GradeEntry() {
                     <span className="font-medium text-rose-700 dark:text-rose-400">
                       Could not save. Change any mark to try again.
                     </span>
+                  ) : editable && requiresReason ? (
+                    dirty ? (
+                      'Changes not saved yet'
+                    ) : (
+                      'No unsaved changes'
+                    )
                   ) : editable ? (
                     'Changes save as you type'
                   ) : null}
@@ -779,18 +878,20 @@ export default function GradeEntry() {
               <div className="flex flex-wrap justify-end gap-2">
                 {editable && (
                   <button
-                    className="btn-secondary max-sm:hidden"
+                    className={cx('btn-secondary', !requiresReason && 'max-sm:hidden')}
                     onClick={() => void manualSave()}
-                    disabled={saving}
+                    disabled={saving || (requiresReason && !dirty)}
                   >
-                    {saving ? 'Saving…' : 'Save draft'}
+                    {saving ? 'Saving…' : requiresReason ? 'Save changes' : 'Save draft'}
                   </button>
                 )}
                 {editable && !hasRole('ADMIN') && (
                   <button
                     className="btn-primary"
                     onClick={() => setConfirm('submit')}
-                    disabled={progress.overMax > 0 || progress.filled === 0}
+                    disabled={
+                      progress.overMax > 0 || progress.filled === 0 || (requiresReason && dirty)
+                    }
                   >
                     {status === 'SUBMITTED' ? 'Submit again' : 'Submit for approval'}
                   </button>
@@ -836,7 +937,7 @@ export default function GradeEntry() {
           {
             submit: `${
               progress.missing > 0
-                ? `${progress.missing} of ${progress.total} marks are still blank and will count as zero. `
+                ? `${progress.missing} of ${progress.total} marks are still blank and will count as zero. If a student was away, cancel and mark them absent or excused. `
                 : ''
             }Send these marks to the administrator? You can still edit them until they are approved.`,
             approve:
@@ -866,11 +967,11 @@ export default function GradeEntry() {
         title={`Fill column: "${fillComp?.name ?? ''}"`}
       >
         <p className="mb-4 text-sm text-stone-600 dark:text-stone-300">
-          Set <strong>{fillComp?.name}</strong> for every student in one go (max{' '}
-          {fillComp?.maxScore}).
+          Give every student the same entry for <strong>{fillComp?.name}</strong>: a mark up to{' '}
+          {fillComp?.maxScore}, or one of the choices below.
         </p>
         <label className="label" htmlFor="gradeentry-f4">
-          Score for everyone
+          Mark for everyone
         </label>
         <input
           id="gradeentry-f4"
@@ -878,15 +979,28 @@ export default function GradeEntry() {
           inputMode="decimal"
           className="input"
           autoFocus
-          value={fillValue}
-          placeholder={`0 – ${fillComp?.maxScore ?? ''}`}
+          value={cellText(fillValue)}
           onChange={(e) => {
-            if (/^\d*\.?\d*$/.test(e.target.value)) setFillValue(e.target.value);
+            const next = typeIntoCell(fillValue, e.target.value);
+            if (next !== undefined) setFillValue(next);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') applyFill();
           }}
         />
+        <div className="mt-2 flex flex-wrap gap-2">
+          {ABSENCES.map((a) => (
+            <button
+              key={a.value}
+              type="button"
+              className="btn-secondary"
+              aria-pressed={fillValue === a.value}
+              onClick={() => setFillValue(a.value)}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
         <label className="mt-3 flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300">
           <input
             type="checkbox"
@@ -906,6 +1020,64 @@ export default function GradeEntry() {
         </div>
       </Modal>
 
+      {activeCell && editable && (
+        <AbsencePicker
+          anchor={activeCell.el}
+          value={cells[activeCell.studentId]?.[activeCell.componentId] ?? ''}
+          onPick={(v) => setCell(activeCell.studentId, activeCell.componentId, v)}
+        />
+      )}
+
+      <Modal
+        open={reasonOpen}
+        onClose={() => setReasonOpen(false)}
+        title="Why are you changing marks?"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveWithReason();
+          }}
+        >
+          <p className="text-sm text-stone-700 dark:text-stone-300">
+            These marks were submitted before. Your name, the old mark, the new mark and this reason
+            are kept in the history.
+          </p>
+          <label className="label mt-4" htmlFor="change-reason">
+            Reason
+          </label>
+          <input
+            id="change-reason"
+            className="input"
+            autoFocus
+            maxLength={300}
+            value={reason}
+            placeholder="Example: question 4 was added up wrongly"
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setReasonOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={saving || reason.trim().length < 3}
+            >
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {ready && (
+        <MarkHistoryModal
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          scope={`classId=${classId}&subjectId=${subjectId}&semesterId=${semesterId}`}
+        />
+      )}
+
       <MarksImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
@@ -916,6 +1088,7 @@ export default function GradeEntry() {
                 classId,
                 subjectId,
                 semesterId,
+                requiresReason,
                 classLabel: (() => {
                   const c = (classes?.data ?? []).find((x) => x.id === classId);
                   return c ? `${c.name} ${c.stream}` : '';

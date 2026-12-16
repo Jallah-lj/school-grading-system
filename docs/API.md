@@ -137,6 +137,7 @@ State machine: `DRAFT → SUBMITTED → APPROVED → PUBLISHED` (admin may `unlo
 | GET    | `/grades/import/template?classId&subjectId&semesterId` | TEACHER*, ADMIN | `.xlsx` pre-filled with roster (admission no + name), component columns and existing marks                                                                                                                                                                                  |
 | POST   | `/grades/import?classId&subjectId&semesterId`          | TEACHER*, ADMIN | **Bulk marks import** — multipart `{ file }` (.xlsx/.csv). Blank cells keep existing marks; per-cell validation (number, 0–max, known admission no); published/approved lock rules match the grid (admin fixes recompute). Returns `{ applied, skipped, failed, errors[] }` |
 | POST   | `/grades/entry`                                        | TEACHER*, ADMIN | `{ classId, subjectId, semesterId, entries: [{ studentId, scores: { componentId: number\|null } }] }` — bulk upsert; `null` deletes; locked after approval (admin edits recompute automatically)                                                                            |
+| GET    | `/grades/history`                                      | TEACHER/ADMIN   | `?classId&subjectId&semesterId`. Changes made after the sheet was first submitted                                                                                                                                                                                           |
 | POST   | `/grades/submit`                                       | TEACHER*, ADMIN | DRAFT → SUBMITTED; notifies admins with a `/approvals` deep link                                                                                                                                                                                                            |
 | GET    | `/grades/pending-approvals`                            | ADMIN           | **Approval inbox** — one row per submitted (class, subject, term) grid with marks/students counts, teacher names and timestamps, oldest first                                                                                                                               |
 | POST   | `/grades/approve`                                      | ADMIN           | SUBMITTED → APPROVED; **auto-computes subject results, subject ranks, GPA & class positions**                                                                                                                                                                               |
@@ -205,6 +206,7 @@ TOKEN=$(curl -s -X POST localhost:4000/api/auth/login \
 
 # 1. teacher saves marks (draft)
 curl -X POST localhost:4000/api/grades/entry \
+| GET    | `/grades/history` | TEACHER/ADMIN | `?classId&subjectId&semesterId`. Changes made after the sheet was first submitted |
  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
  -d '{"classId":"…","subjectId":"…","semesterId":"…",
  "entries":[{"studentId":"…","scores":{"<componentId>":87}}]}'
@@ -214,3 +216,12 @@ curl -X POST localhost:4000/api/grades/submit -H "Authorization: Bearer $TOKEN" 
 curl -X POST localhost:4000/api/grades/approve -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d '{"classId":"…","subjectId":"…","semesterId":"…"}'
 curl -X POST localhost:4000/api/grades/publish -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d '{"classId":"…","subjectId":"…","semesterId":"…"}'
 ```
+
+### Marks without a score
+
+In `/grades/entry`, each score is a number, `null` (blank) or one of:
+
+- `"ABSENT"` and `"NOT_SUBMITTED"` count as zero.
+- `"EXCUSED"` is left out, and the other weights are scaled up to 100%.
+
+Once a sheet has been submitted, changes to it need a `reason` (3 to 300 characters). Without one the API answers `400 REASON_REQUIRED`. Every such change is stored in `GradeChange`.

@@ -256,6 +256,76 @@ export async function runGradeWorkflowTests() {
     assert.ok(res.body, 'Should return updated grid');
   });
 
+  // ── Absent marks and change history ──────────────────────────────────────
+  type Row = Record<string, unknown>;
+  const sheet = (existing: Row[]) => {
+    const upserts: Row[] = [];
+    const history: Row[] = [];
+    stub('teacherAssignment', 'findFirst', async () => ({ id: 'ta1' }));
+    stub('assessmentComponent', 'findMany', async () => [
+      { id: 'cat', name: 'CAT', weight: 40, maxScore: 100, type: 'CAT' },
+      { id: 'exam', name: 'Exam', weight: 60, maxScore: 100, type: 'FINAL' },
+    ]);
+    stub('gradeEntry', 'findMany', async () => existing);
+    stub('gradeEntry', 'upsert', async (a) => { upserts.push(a.create as Row); return {}; });
+    stub('gradeChange', 'createMany', async (a) => { history.push(...(a.data as Row[])); return {}; });
+    return { upserts, history };
+  };
+  const mark = (componentId: string, extra: Row = {}) => ({
+    studentId: 'stu1', componentId, score: 50, absence: null, status: 'SUBMITTED', submittedAt: new Date(), ...extra,
+  });
+  const enter = (scores: Row, reason?: string) =>
+    api.post('/api/grades/entry').auth(teacherToken).send({
+      classId: 'c1', subjectId: 's1', semesterId: 'sem1', reason, entries: [{ studentId: 'stu1', scores }],
+    });
+
+  await t('entry → stores excused and zero as different marks', async () => {
+    const { upserts, history } = sheet([]);
+    await enter({ cat: 'EXCUSED', exam: 0 }).expect(200);
+    assert.deepEqual(upserts.map((u) => [u.score, u.absence]), [[0, 'EXCUSED'], [0, null]]);
+    assert.equal(history.length, 0, 'a first draft needs no history');
+  });
+
+  await t('entry → 422 for an unknown word', async () => {
+    sheet([]);
+    await enter({ cat: 'SICK' }).expect(422);
+  });
+
+  await t('entry → a submitted mark cannot change without a reason', async () => {
+    sheet([mark('cat')]);
+    const res = await enter({ cat: 80 }).expect(400);
+    assert.equal((res.body as { error: { code: string } }).error.code, 'REASON_REQUIRED');
+  });
+
+  await t('entry → a change with a reason is recorded, old and new', async () => {
+    const { history } = sheet([mark('cat'), mark('exam')]);
+    await enter({ cat: 'ABSENT', exam: 50 }, 'Was not in class').expect(200);
+    assert.equal(history.length, 1, 'the unchanged exam mark is not recorded');
+    const h = history[0]!;
+    assert.deepEqual(
+      [h.oldScore, h.newScore, h.newAbsence, h.reason, h.changedByName, h.componentName],
+      [50, null, 'ABSENT', 'Was not in class', 'Teacher', 'CAT'],
+    );
+  });
+
+  await t('entry → changing zero to absent counts as a change', async () => {
+    const { history } = sheet([mark('cat', { score: 0 })]);
+    await enter({ cat: 'ABSENT' }, 'Was not in class').expect(200);
+    assert.deepEqual([history[0]!.oldScore, history[0]!.newAbsence], [0, 'ABSENT']);
+  });
+
+  await t('entry → saving the same marks again needs no reason', async () => {
+    const { history } = sheet([mark('cat')]);
+    await enter({ cat: 50 }).expect(200);
+    assert.equal(history.length, 0);
+  });
+
+  await t('history → only for staff who teach the class', async () => {
+    stub('teacherAssignment', 'findFirst', async () => null);
+    await api.get('/api/grades/history?classId=c&subjectId=s&semesterId=x').auth(teacherToken).expect(403);
+    await api.get('/api/grades/history?classId=c&subjectId=s&semesterId=x').auth(studentToken).expect(403);
+  });
+
   // ── Submit flow ──────────────────────────────────────────────────────────
   console.log('\n── Submit workflow ──');
 

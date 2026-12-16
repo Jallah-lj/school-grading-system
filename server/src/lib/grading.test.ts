@@ -42,6 +42,23 @@ const components = [
 ];
 assert.equal(computeWeightedPercentage(components), 77);
 
+// Excused work is left out: (10×80 + 10×90 + 20×70 + 40×85) / 80, with the midterm excused
+assert.equal(
+  computeWeightedPercentage(
+    components.map((c, i) => (i === 3 ? { ...c, score: 0, excused: true } : c)),
+  ),
+  81.25,
+);
+// The same blank midterm without an excuse still counts as zero
+assert.equal(
+  computeWeightedPercentage(components.map((c, i) => (i === 3 ? { ...c, score: 0 } : c))),
+  65,
+);
+assert.equal(
+  computeWeightedPercentage([{ weight: 100, maxScore: 100, score: 0, excused: true }]),
+  0,
+);
+
 // Non-100 max scores are normalised (quiz marked out of 20)
 assert.equal(
   computeWeightedPercentage([

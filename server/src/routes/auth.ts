@@ -7,7 +7,10 @@ import { ah, parseBody, passwordSchema, USER_SAFE_SELECT } from '../lib/helpers'
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../lib/jwt';
 import { hashPassword, verifyPassword } from '../lib/password';
 import { prisma } from '../lib/prisma';
+import { createResetCode, redeemResetCode, RESET_CODE_MINUTES } from '../lib/resetCode';
 import { authenticate } from '../middleware/auth';
+import { EmailNotificationProvider, isEmailConfigured } from '../services/emailService';
+import { emailTemplates } from '../templates/emailTemplates';
 
 export const authRouter = Router();
 
@@ -175,147 +178,79 @@ authRouter.post(
   }),
 );
 
-// ─── Password reset via on-page 6-digit code ────────────────────────────────
-// The code is displayed on the page after email verification (no email needed).
-
-const CODE_EXPIRY_MS = 10 * 60 * 1000;   // 10 minutes
-
-function generateCode(): string {
-  // 6-digit numeric code, padded with leading zeros if needed.
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
-
-const forgotPasswordSchema = z.object({
-  email: z.string().email(),
-});
-
-const verifyCodeSchema = z.object({
-  email: z.string().email(),
-  code: z.string().length(6, 'Code must be exactly 6 digits'),
-});
-
-const resetPasswordSchema = z.object({
-  email: z.string().email(),
-  code: z.string().length(6, 'Code must be exactly 6 digits'),
-  newPassword: passwordSchema,
-});
+// ─── Password reset by emailed code ─────────────────────────────────────────
+// The code only ever goes to the account's own inbox. Every answer below is the
+// same whether or not the account exists, so the endpoints cannot be used to
+// find out who has an account.
 
 authRouter.post(
   '/forgot-password',
   ah(async (req, res) => {
-    const { email } = parseBody(forgotPasswordSchema, req);
+    const { email } = parseBody(z.object({ email: z.string().email() }), req);
+
+    // Depends on the server's setup only, never on the address that was typed.
+    if (!isEmailConfigured()) {
+      res.json({ success: true, delivery: 'office' });
+      return;
+    }
+
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
+      select: { id: true, name: true, email: true, isActive: true },
     });
-
-    if (!user || !user.isActive) {
-      // Always return the same shape to prevent account enumeration.
-      return res.json({
-        success: true,
-        message: 'If an account exists, a verification code has been generated.',
-      });
+    if (user?.isActive) {
+      const code = await createResetCode(user.id);
+      if (code) {
+        const mail = emailTemplates.passwordResetCode(user.name, code, RESET_CODE_MINUTES);
+        const { sent } = await new EmailNotificationProvider().sendEmail({
+          to: user.email,
+          ...mail,
+        });
+        await logAudit(req, 'FORGOT_PASSWORD', 'User', user.id, { emailSent: sent });
+      } else {
+        await logAudit(req, 'FORGOT_PASSWORD_LIMITED', 'User', user.id);
+      }
     }
 
-    // Invalidate any unused codes for this user first.
-    await prisma.passwordResetCode.updateMany({
-      where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date() } },
-      data: { usedAt: new Date() },
-    });
-
-    const code = generateCode();
-    const expiresAt = new Date(Date.now() + CODE_EXPIRY_MS);
-
-    await prisma.passwordResetCode.create({
-      data: { userId: user.id, code, expiresAt },
-    });
-
-    await logAudit(req, 'FORGOT_PASSWORD', 'User', user.id);
-
-    // Return the code so the frontend can display it on the page.
-    // The code is also stored hashed-free in the DB for verification.
-    res.json({
-      success: true,
-      message: 'Verification code generated. Enter it on the next page along with your new password.',
-      code, // displayed on the page — not sent via email
-      expiresInSeconds: Math.round(CODE_EXPIRY_MS / 1000),
-    });
-  }),
-);
-
-authRouter.post(
-  '/verify-reset-code',
-  ah(async (req, res) => {
-    const { email, code } = parseBody(verifyCodeSchema, req);
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user || !user.isActive) {
-      throw new AppError(404, 'User not found or account is disabled', 'USER_NOT_FOUND');
-    }
-
-    const stored = await prisma.passwordResetCode.findFirst({
-      where: {
-        userId: user.id,
-        code,
-        usedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!stored) {
-      throw new AppError(400, 'Invalid or expired verification code', 'INVALID_CODE');
-    }
-
-    res.json({ valid: true, userId: user.id });
+    res.json({ success: true, delivery: 'email', expiresInMinutes: RESET_CODE_MINUTES });
   }),
 );
 
 authRouter.post(
   '/reset-password',
   ah(async (req, res) => {
-    const { email, code, newPassword } = parseBody(resetPasswordSchema, req);
+    const { email, code, newPassword } = parseBody(
+      z.object({
+        email: z.string().email(),
+        code: z.string().regex(/^\d{6}$/, 'Code must be exactly 6 digits'),
+        newPassword: passwordSchema,
+      }),
+      req,
+    );
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
+      select: { id: true, isActive: true },
     });
 
-    if (!user || !user.isActive) {
-      throw new AppError(404, 'User not found or account is disabled', 'USER_NOT_FOUND');
+    if (!user?.isActive || !(await redeemResetCode(user.id, code))) {
+      if (user) await logAudit(req, 'RESET_PASSWORD_FAILED', 'User', user.id);
+      throw new AppError(
+        400,
+        'That code is wrong or has expired. Check the latest email, or ask for a new code.',
+        'INVALID_CODE',
+      );
     }
 
-    // Find and consume the code in one go.
-    const stored = await prisma.passwordResetCode.findFirst({
-      where: {
-        userId: user.id,
-        code,
-        usedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!stored) {
-      throw new AppError(400, 'Invalid or expired verification code', 'INVALID_CODE');
-    }
-
-    // Mark code as used.
-    await prisma.passwordResetCode.update({
-      where: { id: stored.id },
-      data: { usedAt: new Date() },
-    });
-
-    // Update password and revoke all sessions.
     await prisma.user.update({
       where: { id: user.id },
       data: { passwordHash: await hashPassword(newPassword) },
     });
+    // Sign out every device, including anyone who should not have been there.
     await prisma.refreshToken.updateMany({
       where: { userId: user.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-
     await logAudit(req, 'RESET_PASSWORD', 'User', user.id);
-    res.json({ success: true, message: 'Password reset successfully. You can now log in with your new password.' });
+    res.json({ success: true });
   }),
 );

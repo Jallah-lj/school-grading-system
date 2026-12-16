@@ -1,4 +1,4 @@
-import { GradeStatus, Prisma, Role } from '@prisma/client';
+import { GradeStatus, MarkAbsence, Prisma, Role } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -6,10 +6,24 @@ import { z } from 'zod';
 import { logAudit } from '../lib/audit';
 import { AppError } from '../lib/errors';
 import { ah, parseBody, parseQuery } from '../lib/helpers';
+import {
+  ABSENCES,
+  columnsOf,
+  isAbsence,
+  markOf,
+  ABSENCE_LABEL,
+  parseAbsence,
+  type MarkChange,
+  type MarkValue,
+} from '../lib/marks';
 import { prisma } from '../lib/prisma';
 import { parseSpreadsheetFile, spreadsheetUpload } from '../lib/spreadsheet';
 import { authenticate, authorize } from '../middleware/auth';
-import { notifyUsers, studentAudienceUserIds, ExtendedNotificationService } from '../services/notify';
+import {
+  notifyUsers,
+  studentAudienceUserIds,
+  ExtendedNotificationService,
+} from '../services/notify';
 import {
   ensureEnrollments,
   recomputeGpas,
@@ -38,6 +52,66 @@ async function assertTeacherScope(
   if (!assignment) throw AppError.forbidden('You are not assigned to this subject for this class');
 }
 
+/**
+ * Once a sheet has been submitted, somebody may have relied on its marks, so every
+ * later change needs a reason and is kept in the history. Drafts are free to change.
+ */
+async function needsReason(
+  classId: string,
+  subjectId: string,
+  semesterId: string,
+  entries: { submittedAt: Date | null }[],
+): Promise<boolean> {
+  if (entries.some((e) => e.submittedAt)) return true;
+  // Covers a sheet whose submitted marks were all cleared afterwards.
+  return (await prisma.gradeChange.count({ where: { classId, subjectId, semesterId } })) > 0;
+}
+
+const reasonRequired = () =>
+  new AppError(
+    400,
+    'These marks were submitted before. Give a reason for changing them.',
+    'REASON_REQUIRED',
+  );
+
+const reasonSchema = z.string().trim().min(3, 'Give a short reason').max(300);
+
+/** Insert the history rows. Run it in the same transaction as the changes themselves. */
+function recordChanges(
+  req: Express.Request,
+  scope: { classId: string; subjectId: string; semesterId: string },
+  componentNames: Map<string, string>,
+  changes: MarkChange[],
+  reason: string,
+): Prisma.PrismaPromise<unknown> {
+  const split = (v: MarkValue) =>
+    v === null
+      ? { score: null, absence: null }
+      : isAbsence(v)
+        ? { score: null, absence: v }
+        : { score: v, absence: null };
+  return prisma.gradeChange.createMany({
+    data: changes.map((c) => {
+      const from = split(c.from);
+      const to = split(c.to);
+      return {
+        ...scope,
+        studentId: c.studentId,
+        componentId: c.componentId,
+        componentName: componentNames.get(c.componentId) ?? '',
+        oldScore: from.score,
+        oldAbsence: from.absence,
+        newScore: to.score,
+        newAbsence: to.absence,
+        statusBefore: c.statusBefore,
+        reason,
+        changedById: req.user!.id,
+        changedByName: req.user!.name,
+      };
+    }),
+  });
+}
+
 const STATUS_ORDER: GradeStatus[] = ['DRAFT', 'SUBMITTED', 'APPROVED', 'PUBLISHED'];
 
 async function buildGrid(classId: string, subjectId: string, semesterId: string, isAdmin: boolean) {
@@ -52,17 +126,31 @@ async function buildGrid(classId: string, subjectId: string, semesterId: string,
     prisma.assessmentComponent.findMany({ where: { subjectId } }),
     prisma.gradeEntry.findMany({
       where: { subjectId, semesterId, student: { classId } },
-      select: { studentId: true, componentId: true, score: true, status: true },
+      select: {
+        studentId: true,
+        componentId: true,
+        score: true,
+        absence: true,
+        status: true,
+        submittedAt: true,
+      },
     }),
   ]);
 
   const typeOrder = ['ASSIGNMENT', 'QUIZ', 'CAT', 'PRACTICAL', 'MIDTERM', 'PROJECT', 'FINAL'];
   components.sort((a, b) => typeOrder.indexOf(a.type) - typeOrder.indexOf(b.type));
 
-  const gridEntries: Record<string, Record<string, { score: number; status: GradeStatus }>> = {};
+  const gridEntries: Record<
+    string,
+    Record<string, { score: number; absence: MarkAbsence | null; status: GradeStatus }>
+  > = {};
   let lowest: GradeStatus | null = null;
   for (const e of entries) {
-    (gridEntries[e.studentId] ??= {})[e.componentId] = { score: e.score, status: e.status };
+    (gridEntries[e.studentId] ??= {})[e.componentId] = {
+      score: e.score,
+      absence: e.absence,
+      status: e.status,
+    };
     if (!lowest || STATUS_ORDER.indexOf(e.status) < STATUS_ORDER.indexOf(lowest)) lowest = e.status;
   }
 
@@ -81,6 +169,7 @@ async function buildGrid(classId: string, subjectId: string, semesterId: string,
     })),
     entries: gridEntries,
     status: lowest ?? 'EMPTY',
+    requiresReason: await needsReason(classId, subjectId, semesterId, entries),
     editable: isAdmin
       ? lowest !== 'PUBLISHED'
       : lowest === null || lowest === 'DRAFT' || lowest === 'SUBMITTED',
@@ -98,12 +187,43 @@ gradesRouter.get(
   }),
 );
 
+// GET /api/grades/history?classId&subjectId&semesterId — who changed which mark, and why
+gradesRouter.get(
+  '/history',
+  authorize(Role.TEACHER, Role.ADMIN),
+  ah(async (req, res) => {
+    const { classId, subjectId, semesterId } = parseQuery(scopeSchema, req);
+    await assertTeacherScope(req.user, classId, subjectId);
+    const rows = await prisma.gradeChange.findMany({
+      where: { classId, subjectId, semesterId },
+      include: { student: { select: { user: { select: { name: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    res.json({
+      data: rows.map((r) => ({
+        id: r.id,
+        student: r.student.user.name,
+        component: r.componentName,
+        from: r.oldAbsence ?? r.oldScore,
+        to: r.newAbsence ?? r.newScore,
+        statusBefore: r.statusBefore,
+        reason: r.reason,
+        changedBy: r.changedByName,
+        changedAt: r.createdAt,
+      })),
+    });
+  }),
+);
+
 const entrySchema = scopeSchema.extend({
+  /** Needed only when the sheet has been submitted before. */
+  reason: reasonSchema.optional(),
   entries: z
     .array(
       z.object({
         studentId: z.string(),
-        scores: z.record(z.string(), z.number().min(0).nullable()),
+        scores: z.record(z.string(), z.union([z.number().min(0), z.enum(ABSENCES)]).nullable()),
       }),
     )
     .min(1),
@@ -135,10 +255,18 @@ gradesRouter.post(
         semesterId: body.semesterId,
         studentId: { in: studentIds },
       },
-      select: { studentId: true, componentId: true, score: true, status: true },
+      select: {
+        studentId: true,
+        componentId: true,
+        score: true,
+        absence: true,
+        status: true,
+        submittedAt: true,
+      },
     });
     const existingByKey = new Map(existing.map((e) => [`${e.studentId}:${e.componentId}`, e]));
     const operations: Prisma.PrismaPromise<unknown>[] = [];
+    const changes: MarkChange[] = [];
     let changedApproved = false;
 
     for (const row of body.entries) {
@@ -164,6 +292,13 @@ gradesRouter.post(
           // Do not issue no-op deletes for every empty grid cell.
           if (current && (status !== 'APPROVED' || req.user!.role === Role.ADMIN)) {
             changedApproved ||= status === 'APPROVED';
+            changes.push({
+              studentId: row.studentId,
+              componentId,
+              from: markOf(current),
+              to: null,
+              statusBefore: current.status,
+            });
             operations.push(
               prisma.gradeEntry.deleteMany({
                 where: { studentId: row.studentId, componentId, semesterId: body.semesterId },
@@ -172,14 +307,21 @@ gradesRouter.post(
           }
           continue;
         }
-        if (score > component.maxScore) {
+        if (!isAbsence(score) && score > component.maxScore) {
           throw AppError.badRequest(
             `Score ${score} exceeds max (${component.maxScore}) for ${component.name}`,
           );
         }
         // Auto-save posts the visible grid. Skip cells that have not changed so a
         // single edit does not turn into dozens of remote database round trips.
-        if (current?.score === score) continue;
+        if (current && markOf(current) === score) continue;
+        changes.push({
+          studentId: row.studentId,
+          componentId,
+          from: markOf(current),
+          to: score,
+          statusBefore: current?.status ?? null,
+        });
 
         changedApproved ||= status === 'APPROVED';
         const nextStatus =
@@ -198,19 +340,35 @@ gradesRouter.post(
               componentId,
               subjectId: body.subjectId,
               semesterId: body.semesterId,
-              score,
+              ...columnsOf(score),
               enteredById: teacherProfile?.id ?? null,
               // Admin edits on approved marks keep APPROVED so recomputation stays valid.
               status: nextStatus,
             },
             update: {
-              score,
+              ...columnsOf(score),
               enteredById: teacherProfile?.id ?? undefined,
               status: nextStatus,
             },
           }),
         );
       }
+    }
+
+    if (
+      changes.length > 0 &&
+      (await needsReason(body.classId, body.subjectId, body.semesterId, existing))
+    ) {
+      if (!body.reason) throw reasonRequired();
+      operations.push(
+        recordChanges(
+          req,
+          { classId: body.classId, subjectId: body.subjectId, semesterId: body.semesterId },
+          new Map(components.map((c) => [c.id, c.name])),
+          changes,
+          body.reason,
+        ),
+      );
     }
 
     // A batch transaction avoids holding an interactive transaction open while
@@ -526,7 +684,12 @@ gradesRouter.post(
       notifiedEmail: emailSent,
       notifiedSMS: smsSent,
     });
-    res.json({ published: approved, notified: audience.length, notifiedEmail: emailSent, notifiedSMS: smsSent });
+    res.json({
+      published: approved,
+      notified: audience.length,
+      notifiedEmail: emailSent,
+      notifiedSMS: smsSent,
+    });
   }),
 );
 
@@ -665,7 +828,14 @@ async function loadImportContext(classId: string, subjectId: string, semesterId:
     }),
     prisma.gradeEntry.findMany({
       where: { subjectId, semesterId, student: { classId } },
-      select: { studentId: true, componentId: true, score: true, status: true },
+      select: {
+        studentId: true,
+        componentId: true,
+        score: true,
+        absence: true,
+        status: true,
+        submittedAt: true,
+      },
     }),
   ]);
   if (!classRoom) throw AppError.notFound('Class');
@@ -690,7 +860,10 @@ gradesRouter.get(
     const ctx = await loadImportContext(classId, subjectId, semesterId);
 
     const scoreByKey = new Map(
-      ctx.entries.map((e) => [`${e.studentId}:${e.componentId}`, e.score]),
+      ctx.entries.map((e) => [
+        `${e.studentId}:${e.componentId}`,
+        e.absence ? ABSENCE_LABEL[e.absence] : e.score,
+      ]),
     );
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Marks');
@@ -718,6 +891,8 @@ gradesRouter.get(
       '1. Type marks straight into the "Marks" sheet (one student per row, identified by admissionNumber — do not edit columns A and B).',
       '2. Leave cells BLANK to keep whatever is already in the system (blank never deletes).',
       '3. Scores must be numbers between 0 and the component max (see table below).',
+      '   For a student without a score, type Absent, Excused or Not submitted (A, E or N also work).',
+      '   Excused work is left out of the total. Absent and Not submitted count as zero.',
       '4. Save the file and upload it on the Grade Entry page with the same class / subject / term selected.',
       '',
       'COMPONENTS',
@@ -802,15 +977,18 @@ gradesRouter.post(
     const statusByKey = new Map(
       ctx.entries.map((e) => [`${e.studentId}:${e.componentId}`, e.status]),
     );
+    const markByKey = new Map(
+      ctx.entries.map((e) => [`${e.studentId}:${e.componentId}`, markOf(e)]),
+    );
 
     const errors: { row: number; admissionNumber: string; component: string; reason: string }[] =
       [];
     interface Op {
       studentId: string;
       componentId: string;
-      score: number;
+      score: number | MarkAbsence;
     }
-    const ops: Op[] = [];
+    const allOps: Op[] = [];
     let skipped = 0;
     // Skip duplicate applications of the same cell (last one wins silently).
     const opIndex = new Map<string, number>();
@@ -843,17 +1021,17 @@ gradesRouter.post(
           skipped += 1;
           continue;
         }
-        const score = Number(raw);
-        if (!Number.isFinite(score)) {
+        const score = parseAbsence(raw) ?? Number(raw);
+        if (!isAbsence(score) && !Number.isFinite(score)) {
           errors.push({
             row: rowNo,
             admissionNumber: admRaw,
             component: comp.name,
-            reason: `"${raw}" is not a number`,
+            reason: `"${raw}" is not a mark. Use a number, Absent, Excused or Not submitted`,
           });
           continue;
         }
-        if (score < 0 || score > comp.maxScore) {
+        if (!isAbsence(score) && (score < 0 || score > comp.maxScore)) {
           errors.push({
             row: rowNo,
             admissionNumber: admRaw,
@@ -864,13 +1042,20 @@ gradesRouter.post(
         }
         const mapKey = `${studentId}:${comp.id}`;
         const existing = opIndex.get(mapKey);
-        if (existing !== undefined) ops[existing] = { studentId, componentId: comp.id, score };
+        if (existing !== undefined) allOps[existing] = { studentId, componentId: comp.id, score };
         else {
-          opIndex.set(mapKey, ops.length);
-          ops.push({ studentId, componentId: comp.id, score });
+          opIndex.set(mapKey, allOps.length);
+          allOps.push({ studentId, componentId: comp.id, score });
         }
       }
     });
+
+    // Cells that already hold the same mark are left alone, so re-importing a
+    // template does not send unchanged marks back to draft.
+    const ops = allOps.filter(
+      (op) => markByKey.get(`${op.studentId}:${op.componentId}`) !== op.score,
+    );
+    skipped += allOps.length - ops.length;
 
     // Lock rules match the interactive grid exactly.
     const isAdmin = req.user!.role === Role.ADMIN;
@@ -907,17 +1092,36 @@ gradesRouter.post(
           componentId: op.componentId,
           subjectId,
           semesterId,
-          score: op.score,
+          ...columnsOf(op.score),
           enteredById: teacherProfile?.id ?? null,
           status: keepApproved ? 'APPROVED' : 'DRAFT',
         },
         update: {
-          score: op.score,
+          ...columnsOf(op.score),
           enteredById: teacherProfile?.id ?? undefined,
           status: keepApproved ? 'APPROVED' : 'DRAFT',
         },
       });
     });
+    if (ops.length > 0 && (await needsReason(classId, subjectId, semesterId, ctx.entries))) {
+      const reason = reasonSchema.safeParse((req.body as { reason?: unknown }).reason);
+      if (!reason.success) throw reasonRequired();
+      importOperations.push(
+        recordChanges(
+          req,
+          { classId, subjectId, semesterId },
+          new Map(ctx.components.map((c) => [c.id, c.name])),
+          ops.map((op) => ({
+            studentId: op.studentId,
+            componentId: op.componentId,
+            from: markByKey.get(`${op.studentId}:${op.componentId}`) ?? null,
+            to: op.score,
+            statusBefore: statusByKey.get(`${op.studentId}:${op.componentId}`) ?? null,
+          })),
+          reason.data,
+        ),
+      );
+    }
     if (importOperations.length > 0) await prisma.$transaction(importOperations);
 
     // Admin overwriting approved marks → recompute immediately (mirrors /grades/entry).

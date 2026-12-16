@@ -12,6 +12,14 @@ export interface NotificationProvider {
   sendEmail(options: EmailOptions): Promise<{ sent: boolean; messageId?: string; error?: string }>;
 }
 
+/** True when real SMTP credentials are set, so an email would actually leave the server. */
+export function isEmailConfigured(): boolean {
+  return Boolean(
+    (process.env.SMTP_HOST || process.env.EMAIL_HOST) &&
+      (process.env.SMTP_USER || process.env.EMAIL_USER),
+  );
+}
+
 /**
  * Configurable email notification provider.
  * Reads SMTP settings from environment variables. If SMTP_HOST is not set,
@@ -23,7 +31,7 @@ export class EmailNotificationProvider implements NotificationProvider {
 
   constructor() {
     const host = process.env.SMTP_HOST || process.env.EMAIL_HOST || '';
-    const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
+    const port = parseInt(process.env.SMTP_PORT || process.env.EMAIL_PORT || '587', 10);
     const user = process.env.SMTP_USER || process.env.EMAIL_USER || '';
     const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || '';
 
@@ -33,8 +41,13 @@ export class EmailNotificationProvider implements NotificationProvider {
           host,
           port,
           secure: port === 465,
+          // Never fall back to an unencrypted connection, except to a relay on this machine.
+          requireTLS: port !== 465 && !/^(localhost|127\.)/.test(host),
           auth: user ? { user, pass } : undefined,
-          tls: { rejectUnauthorized: false },
+          // Certificates are verified (the default). Password reset codes travel over this
+          // connection, so it must not accept an impostor mail server.
+          connectionTimeout: 10_000,
+          socketTimeout: 15_000,
         });
       } catch (e) {
         console.warn('Failed to initialize SMTP transporter:', (e as Error).message);

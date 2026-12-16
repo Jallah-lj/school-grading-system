@@ -137,7 +137,7 @@ the path didn't match a mounted router. In order of likelihood:
    common cause, and it is easy to miss: **when a deploy's build step fails, the
    host keeps the previous deploy running.** The service stays healthy and
    `GET /api/health` returns ok, so nothing looks broken — but every endpoint
-   added since the last *successful* build 404s.
+   added since the last _successful_ build 404s.
 
    Diagnose it in one call:
 
@@ -161,6 +161,7 @@ the path didn't match a mounted router. In order of likelihood:
    > release, or enable it in CI by moving `docs/ci-workflow.yml` to
    > `.github/workflows/ci.yml` (requires a token/account with the
    > GitHub `workflows` permission).
+
 2. **`VITE_API_URL` is wrong or missing.** If the frontend calls a path that the
    host rewrites to `index.html`, you get HTML (or a Vercel 404) instead of the
    API. Set it to the full API base including `/api`.
@@ -183,3 +184,17 @@ Suggested nginx snippet:
 location /api/ { proxy_pass http://127.0.0.1:4000; proxy_set_header Host $host; }
 location / { root /var/www/sgs/dist; try_files $uri /index.html; }
 ```
+
+## Password reset emails
+
+Reset codes are only ever emailed to the account owner, so set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` on the API. Until then the page tells people to ask the school office, and an administrator can set passwords from **Administration, Users** or **Parents**.
+
+If the only administrator is locked out, run this from `server/` with `DATABASE_URL` set:
+
+```bash
+npm run password:reset -- admin@school.rw
+```
+
+## Releases that change the database
+
+Run `npx prisma migrate deploy` **before** the new API goes live. The API reads the new columns straight away.

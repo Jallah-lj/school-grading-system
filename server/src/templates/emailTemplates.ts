@@ -19,6 +19,12 @@ const shell = (title: string, body: string, footerNote?: string) => `<!doctype h
 </body>
 </html>`;
 
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+  );
+
 const button = (href: string, label: string) =>
   `<p><a href="${href}" style="display:inline-block;background:#2d5442;color:#ffffff;padding:10px 20px;border-radius:4px;text-decoration:none;font-weight:600;">${label}</a></p>`;
 
@@ -49,16 +55,16 @@ export const emailTemplates = {
     return { subject, html, text };
   },
 
-  passwordReset: (name: string, resetLink: string): { subject: string; html: string; text: string } => {
-    const subject = 'Reset your password';
-    const text = `Hello ${name},\n\nYou requested a password reset. Click the link below to set a new password:\n\n${resetLink}\n\nThis link expires in 15 minutes. If you didn't request this, ignore this email.\n\n— School Grading System`;
+  passwordResetCode: (name: string, code: string, minutes: number): { subject: string; html: string; text: string } => {
+    const subject = `${code} is your password reset code`;
+    const text = `Hello ${name},\n\nYour password reset code is ${code}\n\nIt works once and expires in ${minutes} minutes. Never share it: school staff will not ask you for it.\n\nIf you did not ask for this, ignore this email. Your password has not changed.\n\nSchool Grading System`;
     const html = shell(
-      'Password Reset',
-      `<h2 style="margin:0 0 16px;font-size:18px;color:#20382e;">Password Reset</h2>
-      <p>Hi <strong>${name}</strong>,</p>
-      <p>You requested a password reset. Click the button below to set a new password.</p>
-      ${button(resetLink, 'Reset password')}
-      <p style="font-size:13px;color:#78716c;">This link expires in 15 minutes. If you didn't request this, you can safely ignore this email.</p>`,
+      'Password reset code',
+      `<p>Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p>Your password reset code is:</p>
+      <p style="font-size:30px;font-weight:700;letter-spacing:6px;color:#20382e;margin:16px 0;">${code}</p>
+      <p>It works once and expires in ${minutes} minutes. Never share it: school staff will not ask you for it.</p>
+      <p style="font-size:13px;color:#57534e;">If you did not ask for this, ignore this email. Your password has not changed.</p>`,
     );
     return { subject, html, text };
   },

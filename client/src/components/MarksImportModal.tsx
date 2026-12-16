@@ -16,6 +16,8 @@ export interface MarksImportContext {
   classLabel: string;
   subjectLabel: string;
   semesterLabel: string;
+  /** The sheet was submitted before, so the import must say why marks change. */
+  requiresReason?: boolean;
 }
 
 /** Bulk marks import for the Grade entry grid (teacher speed-up). */
@@ -33,6 +35,7 @@ export function MarksImportModal({
   const toast = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
   const [result, setResult] = useState<MarksImportResult | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -40,6 +43,7 @@ export function MarksImportModal({
     if (open) {
       setFile(null);
       setResult(null);
+      setReason('');
       setBusy(false);
     }
   }, [open]);
@@ -66,6 +70,7 @@ export function MarksImportModal({
     try {
       const fd = new FormData();
       fd.append('file', file);
+      if (ctx.requiresReason) fd.append('reason', reason.trim());
       const { data } = await api.post<MarksImportResult>(
         `/grades/import?classId=${ctx.classId}&subjectId=${ctx.subjectId}&semesterId=${ctx.semesterId}`,
         fd,
@@ -122,6 +127,7 @@ export function MarksImportModal({
               Type marks into the component columns.{' '}
               <strong>Blank cells keep what is already in the system.</strong>
             </li>
+            <li>For a student without a score, type Absent, Excused or Not submitted.</li>
             <li>Upload the file here. Valid marks land straight in the grid as a draft.</li>
           </ol>
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-stone-300 p-4 dark:border-stone-700">
@@ -148,13 +154,30 @@ export function MarksImportModal({
             Formats: .xlsx or .csv · locked grids (approved/published) are protected, so ask an
             admin to unlock first.
           </p>
+          {ctx?.requiresReason && (
+            <div>
+              <label className="label" htmlFor="import-reason">
+                Reason for changing these marks
+              </label>
+              <input
+                id="import-reason"
+                className="input"
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <p className="mt-1.5 text-sm text-stone-600 dark:text-stone-400">
+                They were submitted before, so the reason is kept in the history.
+              </p>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button className="btn-secondary" onClick={onClose}>
               Cancel
             </button>
             <button
               className="btn-primary"
-              disabled={!file || busy}
+              disabled={!file || busy || (ctx?.requiresReason && reason.trim().length < 3)}
               onClick={() => void runImport()}
             >
               {busy ? (
@@ -184,7 +207,7 @@ export function MarksImportModal({
             )}
             <span>
               <strong>{result.applied}</strong> marks applied · <strong>{result.skipped}</strong>{' '}
-              blank cells kept · <strong>{result.failed}</strong> rejected
+              cells left as they were · <strong>{result.failed}</strong> rejected
             </span>
           </div>
           {result.errors.length > 0 && (

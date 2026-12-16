@@ -79,6 +79,7 @@ const prismaInstance = {
   teacherAssignment: createModelMock(),
   enrollment: createModelMock(),
   gradeEntry: createModelMock(),
+  gradeChange: createModelMock(),
   subjectResult: createModelMock(),
   gPARecord: createModelMock(),
   gradeScale: createModelMock(),

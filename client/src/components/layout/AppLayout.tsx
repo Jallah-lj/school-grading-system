@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { cx, fmtDate, initials } from '../../lib/utils';
+import { ChangePasswordModal } from '../ChangePasswordModal';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Icon, type IconName } from '../Icon';
 import { PwaControls } from '../PwaControls';
@@ -390,6 +391,7 @@ export function AppLayout() {
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [signatureOpen, setSignatureOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState(0);
 
   const links = NAV.filter((n) => user && n.roles.includes(user.role));
@@ -503,7 +505,12 @@ export function AppLayout() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium text-white">{user?.name}</div>
-            <div className="text-xs capitalize text-brand-200">{user?.role.toLowerCase()}</div>
+            <button
+              className="text-xs text-brand-200 underline-offset-2 hover:text-white hover:underline"
+              onClick={() => setPasswordOpen(true)}
+            >
+              Change password
+            </button>
           </div>
           <button
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-brand-100 transition-colors hover:bg-white/10 hover:text-white"
@@ -644,7 +651,7 @@ export function AppLayout() {
           )}
           <div
             className={cx(
-              'flex items-center gap-3',
+              'flex flex-wrap items-center gap-3',
               mobileMore.length > 0 && 'mt-4 border-t border-stone-200 pt-4 dark:border-stone-800',
             )}
           >
@@ -656,11 +663,21 @@ export function AppLayout() {
                 {user?.role.toLowerCase()}
               </div>
             </div>
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setMoreOpen(false);
+                setPasswordOpen(true);
+              }}
+            >
+              Change password
+            </button>
             <button className="btn-secondary" onClick={signOut}>
-              <Icon name="log-out" size={16} /> Sign out
+              Sign out
             </button>
           </div>
         </Modal>
+        <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
         <SignatureModal open={signatureOpen} onClose={() => setSignatureOpen(false)} />
       </div>
     </div>
