@@ -8,7 +8,7 @@ import { ah, parseBody, parseQuery } from '../lib/helpers';
 import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
 import { assertCanViewStudent } from '../services/access.service';
-import { notifyUsers } from '../services/notify';
+import { emailUsers, notifyUsers } from '../services/notify';
 
 export const markQuestionsRouter = Router();
 markQuestionsRouter.use(authenticate);
@@ -90,6 +90,13 @@ markQuestionsRouter.post(
       `${req.user!.name} asked about ${result.student.user.name}'s ${result.subject.name} result.`,
       '/questions',
     );
+    await emailUsers(req, readers, {
+      purpose: 'Question about a mark',
+      subject: 'A question about a mark is waiting for you',
+      message: `${req.user!.name} asked about a ${result.subject.name} result. Sign in to read it and reply.`,
+      link: '/questions',
+      linkLabel: 'Read the question',
+    });
     await logAudit(req, 'ASK_MARK_QUESTION', 'MarkQuestion', question.id);
     res.status(201).json({ id: question.id });
   }),
@@ -183,6 +190,13 @@ markQuestionsRouter.post(
         `${req.user!.name} replied about ${question.subject.name}.`,
         '/grades',
       );
+      await emailUsers(req, [question.askedById], {
+        purpose: 'Reply about a mark',
+        subject: 'Your question was answered',
+        message: `${req.user!.name} replied to your question about ${question.subject.name}.`,
+        link: '/grades',
+        linkLabel: 'Read the reply',
+      });
     }
     await logAudit(req, 'ANSWER_MARK_QUESTION', 'MarkQuestion', question.id);
     res.json({ success: true });

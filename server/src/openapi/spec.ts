@@ -2302,7 +2302,7 @@ const paths: Record<string, Record<string, unknown>> = {
       tags: ['Announcements'],
       summary: 'Broadcast an announcement (ADMIN)',
       description:
-        'Creates an in-app notification for every user in the chosen audience and optionally sends email and SMS/WhatsApp messages.',
+        'Creates an in-app notification for every user in the chosen audience and optionally emails them.',
       ...authed({
         200: {
           description: 'Broadcast sent',
@@ -2314,16 +2314,14 @@ const paths: Record<string, Record<string, unknown>> = {
                   success: { type: 'boolean' },
                   audience: { type: 'string' },
                   notifiedInApp: { type: 'integer' },
-                  notifiedEmail: { type: 'integer' },
-                  notifiedSMS: { type: 'integer' },
+                  emailing: { type: 'integer', description: 'People being emailed in the background' },
                 },
               },
               example: {
                 success: true,
                 audience: 'ALL',
                 notifiedInApp: 412,
-                notifiedEmail: 380,
-                notifiedSMS: 0,
+                emailing: 380,
               },
             },
           },
@@ -2348,7 +2346,6 @@ const paths: Record<string, Record<string, unknown>> = {
                 },
                 link: { type: 'string', format: 'uri' },
                 includeEmail: { type: 'boolean', default: true },
-                includeSMS: { type: 'boolean', default: false },
               },
             },
             example: {
@@ -2356,7 +2353,6 @@ const paths: Record<string, Record<string, unknown>> = {
               message: 'Report cards are now available in your portal.',
               audience: 'STUDENTS_AND_PARENTS',
               includeEmail: true,
-              includeSMS: false,
             },
           },
         },

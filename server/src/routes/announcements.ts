@@ -6,7 +6,7 @@ import { logAudit } from '../lib/audit';
 import { ah, parseBody, parseQuery } from '../lib/helpers';
 import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
-import { ExtendedNotificationService } from '../services/notify';
+import { emailUsers, notifyUsers } from '../services/notify';
 
 export const announcementsRouter = Router();
 announcementsRouter.use(authenticate, authorize('ADMIN'));
@@ -14,10 +14,15 @@ announcementsRouter.use(authenticate, authorize('ADMIN'));
 const broadcastSchema = z.object({
   title: z.string().min(1).max(200),
   message: z.string().min(1).max(2000),
-  audience: z.enum(['ALL', 'STUDENTS', 'PARENTS', 'TEACHERS', 'STUDENTS_AND_PARENTS']).default('ALL'),
-  link: z.string().url().optional(),
+  audience: z
+    .enum(['ALL', 'STUDENTS', 'PARENTS', 'TEACHERS', 'STUDENTS_AND_PARENTS'])
+    .default('ALL'),
+  link: z
+    .string()
+    .url()
+    .regex(/^https?:\/\//i, 'The link must start with http:// or https://')
+    .optional(),
   includeEmail: z.coerce.boolean().optional().default(true),
-  includeSMS: z.coerce.boolean().optional().default(false),
 });
 
 announcementsRouter.post(
@@ -29,7 +34,10 @@ announcementsRouter.post(
     try {
       if (body.audience === 'ALL') {
         const users = await prisma.user.findMany({
-          where: { isActive: true, role: { in: [Role.STUDENT, Role.PARENT, Role.TEACHER, Role.ADMIN] } },
+          where: {
+            isActive: true,
+            role: { in: [Role.STUDENT, Role.PARENT, Role.TEACHER, Role.ADMIN] },
+          },
           select: { id: true },
         });
         userIds = users.map((u) => u.id);
@@ -56,7 +64,9 @@ announcementsRouter.post(
           where: { user: { isActive: true } },
           select: { userId: true, parent: { select: { userId: true } } },
         });
-        userIds = students.flatMap((s) => [s.userId, s.parent?.userId].filter((id): id is string => Boolean(id)));
+        userIds = students.flatMap((s) =>
+          [s.userId, s.parent?.userId].filter((id): id is string => Boolean(id)),
+        );
       }
     } catch (err) {
       console.error('broadcast: audience resolution failed:', err);
@@ -68,30 +78,26 @@ announcementsRouter.post(
     // Log the broadcast attempt first so we always have an audit trail even
     // if downstream notification delivery fails partway through.
     let inAppCount = 0;
-    let emailSent = 0;
-    let smsSent = 0;
+    let emailing = 0;
 
     try {
-      const service = new ExtendedNotificationService();
-      inAppCount = uniqueIds.length
-        ? await service.notifyInApp(uniqueIds, 'ANNOUNCEMENT', body.title, body.message, body.link)
-        : 0;
-      const ext = await service.notifyExternal(
+      inAppCount = await notifyUsers(
         uniqueIds,
         'ANNOUNCEMENT',
         body.title,
         body.message,
         body.link,
-        body.includeEmail,
-        body.includeSMS,
-      ).catch((err) => {
-        // External delivery (SMTP / SMS) should never break the broadcast —
-        // in-app notifications have already been persisted.
-        console.error('broadcast: external notification delivery failed:', err);
-        return { emailSent: 0, smsSent: 0 };
-      });
-      emailSent = ext.emailSent;
-      smsSent = ext.smsSent;
+      );
+      if (body.includeEmail) {
+        const { queued } = await emailUsers(req, uniqueIds, {
+          purpose: `Announcement: ${body.title}`,
+          subject: body.title,
+          message: body.message,
+          link: body.link,
+          linkLabel: 'Read more',
+        });
+        emailing = queued;
+      }
     } catch (err) {
       console.error('broadcast: notification pipeline threw:', err);
       // Fall through — we still return a 200 with the counts we have rather
@@ -104,10 +110,8 @@ announcementsRouter.post(
         title: body.title,
         recipientCount: uniqueIds.length,
         notifiedInApp: inAppCount,
-        notifiedEmail: emailSent,
-        notifiedSMS: smsSent,
+        emailing,
         includeEmail: body.includeEmail,
-        includeSMS: body.includeSMS,
       });
     } catch (err) {
       console.error('broadcast: audit log failed:', err);
@@ -118,8 +122,7 @@ announcementsRouter.post(
       audience: body.audience,
       recipientCount: uniqueIds.length,
       notifiedInApp: inAppCount,
-      notifiedEmail: emailSent,
-      notifiedSMS: smsSent,
+      emailing,
     });
   }),
 );
@@ -128,7 +131,11 @@ announcementsRouter.get(
   '/',
   ah(async (req, res) => {
     const { search, page, pageSize } = parseQuery(
-      z.object({ search: z.string().optional(), page: z.coerce.number().optional(), pageSize: z.coerce.number().optional() }),
+      z.object({
+        search: z.string().optional(),
+        page: z.coerce.number().optional(),
+        pageSize: z.coerce.number().optional(),
+      }),
       req,
     );
     const skip = (page ? page - 1 : 0) * (pageSize || 10);

@@ -2,9 +2,15 @@ import { Role } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { ah, pagination, parseQuery } from '../lib/helpers';
+import { env } from '../config/env';
+import { logAudit } from '../lib/audit';
+import { ah, pagination, parseBody, parseQuery } from '../lib/helpers';
 import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
+import { emailTestLimiter } from '../middleware/rateLimit';
+import { EmailNotificationProvider, emailStatus } from '../services/emailService';
+import { getSchoolSettings } from '../services/school.service';
+import { noticeEmail } from '../templates/emailTemplates';
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, authorize(Role.ADMIN));
@@ -124,5 +130,50 @@ adminRouter.get(
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="sgs_backup_${Date.now()}.json"`);
     res.send(JSON.stringify(backup, null, 2));
+  }),
+);
+
+// GET /api/admin/email — is email working, and what happened to the last messages
+adminRouter.get(
+  '/email',
+  ah(async (_req, res) => {
+    const recent = await prisma.auditLog.findMany({
+      where: { action: 'EMAIL_BATCH' },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { id: true, createdAt: true, metadata: true },
+    });
+    res.json({
+      ...emailStatus(),
+      recent: recent.map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        ...(r.metadata as { purpose: string; total: number; sent: number; error?: string }),
+      })),
+    });
+  }),
+);
+
+// POST /api/admin/email/test — send one message and report exactly what happened
+adminRouter.post(
+  '/email/test',
+  emailTestLimiter,
+  ah(async (req, res) => {
+    const { to } = parseBody(z.object({ to: z.string().trim().email() }), req);
+    const school = (await getSchoolSettings()).name;
+    const result = await new EmailNotificationProvider().sendEmail({
+      to,
+      fromName: school,
+      ...noticeEmail({
+        school,
+        name: req.user!.name,
+        subject: `Test email from ${school}`,
+        message: 'Email is working. Password reset codes and school messages can now be sent.',
+        link: env.APP_URL,
+        linkLabel: 'Open the school site',
+      }),
+    });
+    await logAudit(req, 'EMAIL_TEST', 'Notification', undefined, { sent: result.sent });
+    res.json({ sent: result.sent, error: result.error ?? null });
   }),
 );

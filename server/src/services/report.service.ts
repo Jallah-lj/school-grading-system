@@ -160,7 +160,7 @@ async function qrPanel(url: string, sub: string): Promise<QrPanel> {
 }
 
 export async function buildReportCardPdf(data: ReportCardData): Promise<Buffer> {
-  const verifyUrl = `${env.CLIENT_ORIGINS[0]}/verify/${data.verificationCode}`;
+  const verifyUrl = `${env.APP_URL}/verify/${data.verificationCode}`;
   const [school, legend, qr] = await Promise.all([
     getSchoolContext(),
     activeScaleLegend(),
@@ -250,7 +250,7 @@ export async function buildTranscriptPdf(studentId: string): Promise<Buffer> {
   const [school, legend, qr, sigs] = await Promise.all([
     getSchoolContext(),
     activeScaleLegend(),
-    qrPanel(`${env.CLIENT_ORIGINS[0]}/verify/transcript/${code}`, code),
+    qrPanel(`${env.APP_URL}/verify/transcript/${code}`, code),
     resolveCardSignatures(student.classId ?? null, null),
   ]);
 

@@ -194,18 +194,20 @@ Resolved automatically onto report cards: homeroom teacher → _Class Teacher_ s
 
 ## Reports / exports · Notifications · Admin
 
-| Method | Path                                                                          | Auth            | Notes                                                                                                             |
-| ------ | ----------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| GET    | `/reports/gradesheet.csv?classId&subjectId&semesterId`                        | TEACHER*, ADMIN | CSV (opens in Excel)                                                                                              |
-| GET    | `/reports/class-report.csv?classId&semesterId`                                | TEACHER*, ADMIN | Class GPA report CSV                                                                                              |
-| GET    | `/notifications` · PATCH `/notifications/:id/read` · `/read-all`              | auth            | Latest 30 + unread count; items may carry a `link` used by the UI to deep-link (e.g. approval inbox, grade entry) |
-| DELETE | `/notifications/:id` · `/notifications`                                       | auth            | Delete one (own only, 404 otherwise) / clear all of the caller's notifications                                    |
-| POST   | `/announcements/broadcast`                                                    | ADMIN           | Broadcast to `ALL`/`STUDENTS`/`PARENTS`/`TEACHERS`/`STUDENTS_AND_PARENTS`; in-app + optional email & SMS          |
-| GET    | `/announcements?search=&page=&pageSize=`                                      | ADMIN           | Previously broadcast announcements                                                                                |
-| GET    | `/admin/audit-logs?entity=&action=&userId=&search=&from=&to=&page=&pageSize=` | ADMIN           | Audit trail with filters (search matches action/entity/entity-id/user name)                                       |
-| GET    | `/admin/audit-logs/meta`                                                      | ADMIN           | Distinct `actions[]` + `entities[]` for filter dropdowns                                                          |
-| GET    | `/admin/backup`                                                               | ADMIN           | Full database export (JSON download)                                                                              |
-| GET    | `/health`                                                                     | public          | `{ status: "ok" }`                                                                                                |
+| Method | Path                                                                          | Auth            | Notes                                                                                                                                        |
+| ------ | ----------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/reports/gradesheet.csv?classId&subjectId&semesterId`                        | TEACHER*, ADMIN | CSV (opens in Excel)                                                                                                                         |
+| GET    | `/reports/class-report.csv?classId&semesterId`                                | TEACHER*, ADMIN | Class GPA report CSV                                                                                                                         |
+| GET    | `/notifications` · PATCH `/notifications/:id/read` · `/read-all`              | auth            | Latest 30 + unread count; items may carry a `link` used by the UI to deep-link (e.g. approval inbox, grade entry)                            |
+| DELETE | `/notifications/:id` · `/notifications`                                       | auth            | Delete one (own only, 404 otherwise) / clear all of the caller's notifications                                                               |
+| POST   | `/announcements/broadcast`                                                    | ADMIN           | Broadcast to `ALL`/`STUDENTS`/`PARENTS`/`TEACHERS`/`STUDENTS_AND_PARENTS`; in-app + optional email. `emailing` is how many are being emailed |
+| GET    | `/announcements?search=&page=&pageSize=`                                      | ADMIN           | Previously broadcast announcements                                                                                                           |
+| GET    | `/admin/email`                                                                | ADMIN           | Email setup `{ ready, provider, from, problem }` and the last 5 sends `recent[] { purpose, total, sent, error }`                             |
+| POST   | `/admin/email/test`                                                           | ADMIN           | `{ to }` → `{ sent, error }`. 10 per 15 minutes                                                                                              |
+| GET    | `/admin/audit-logs?entity=&action=&userId=&search=&from=&to=&page=&pageSize=` | ADMIN           | Audit trail with filters (search matches action/entity/entity-id/user name)                                                                  |
+| GET    | `/admin/audit-logs/meta`                                                      | ADMIN           | Distinct `actions[]` + `entities[]` for filter dropdowns                                                                                     |
+| GET    | `/admin/backup`                                                               | ADMIN           | Full database export (JSON download)                                                                                                         |
+| GET    | `/health`                                                                     | public          | `{ status: "ok" }`                                                                                                                           |
 
 ## Example: complete grading flow
 
