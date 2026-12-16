@@ -13,6 +13,7 @@ import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
 import { notifyUsers, ExtendedNotificationService } from '../services/notify';
 import {
+  activeScaleLegend,
   buildReportCardPdf,
   buildTranscriptPdf,
   loadReportCardDataFull,
@@ -134,7 +135,7 @@ reportCardsRouter.get(
             ? `${c.student.classRoom.name} ${c.student.classRoom.stream}`
             : '—',
         },
-        semesterName: `${c.semester.name} — ${c.semester.academicYear.name}`,
+        semesterName: `${c.semester.name}, ${c.semester.academicYear.name}`,
         gpa: gpaByStudent.get(c.studentId)?.gpa ?? null,
         position: gpaByStudent.get(c.studentId)?.position ?? null,
       })),
@@ -177,7 +178,7 @@ reportCardsRouter.get(
       data: cards.map((c) => ({
         id: c.id,
         verificationCode: c.verificationCode,
-        semesterName: `${c.semester.name} — ${c.semester.academicYear.name}`,
+        semesterName: `${c.semester.name}, ${c.semester.academicYear.name}`,
         publishedAt: c.publishedAt,
       })),
     });
@@ -226,6 +227,7 @@ reportCardsRouter.get(
     res.json({
       school: await schoolPayload(),
       ...serializeSignatures(data),
+      gradingScale: await activeScaleLegend(),
       qr: await QRCode.toDataURL(verifyUrl, { margin: 1, width: 220 }),
     });
   }),
@@ -368,7 +370,12 @@ reportCardsRouter.post(
   ah(async (req, res) => {
     const result = await publishCards([req.params.id], req.user!.id);
     await logAudit(req, 'PUBLISH_REPORT_CARD', 'ReportCard', req.params.id);
-    res.json({ success: true, notifiedInApp: result.inApp, notifiedEmail: result.emailSent, notifiedSMS: result.smsSent });
+    res.json({
+      success: true,
+      notifiedInApp: result.inApp,
+      notifiedEmail: result.emailSent,
+      notifiedSMS: result.smsSent,
+    });
   }),
 );
 
@@ -398,6 +405,11 @@ reportCardsRouter.post(
       req.user!.id,
     );
     await logAudit(req, 'PUBLISH_REPORT_CARDS', 'ReportCard', undefined, { count: cards.length });
-    res.json({ published: cards.length, notifiedInApp: result.inApp, notifiedEmail: result.emailSent, notifiedSMS: result.smsSent });
+    res.json({
+      published: cards.length,
+      notifiedInApp: result.inApp,
+      notifiedEmail: result.emailSent,
+      notifiedSMS: result.smsSent,
+    });
   }),
 );

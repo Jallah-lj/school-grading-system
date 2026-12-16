@@ -243,6 +243,8 @@ export interface ReportCardDetail {
     totalCredits: number;
   } | null;
   qr?: string;
+  /** Highest band first. Missing when the API is an older build. */
+  gradingScale?: { letter: string; minScore: number; maxScore: number }[];
 }
 
 export interface AppNotification {

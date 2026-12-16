@@ -135,7 +135,7 @@ const sigSlot = (s: CardSignature | null, fallbackTitle: string): SignatureSlot 
 });
 
 /** Grading-scale legend pulled from the active grade scale. */
-async function activeScaleLegend(): Promise<LegendBand[]> {
+export async function activeScaleLegend(): Promise<LegendBand[]> {
   const scale = await prisma.gradeScale.findFirst({
     where: { isActive: true },
     include: { bands: { orderBy: { minScore: 'desc' } } },
@@ -154,7 +154,7 @@ async function qrPanel(url: string, sub: string): Promise<QrPanel> {
   const image = await QRCode.toBuffer(url, {
     margin: 1,
     width: 220,
-    color: { dark: COLOR.navy, light: '#ffffff' },
+    color: { dark: COLOR.primary, light: '#ffffff' },
   });
   return { image, caption: 'Scan to verify', sub };
 }

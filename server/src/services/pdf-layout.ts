@@ -1,5 +1,5 @@
 /**
- * Classic official-document PDF layout — navy & gold "certificate" style.
+ * Classic official-document PDF layout — green & gold "certificate" style.
  *
  * This module is deliberately DB-free. Layout functions build a pure display
  * list of drawing ops (`PdfPage[]`) from plain data, so all pagination
@@ -20,13 +20,13 @@ export const CONTENT_BOTTOM = PAGE.height - FOOTER_H - 12;
 export const CONTINUATION_TOP = 26;
 
 export const COLOR = {
-  navy: '#1c3557',
+  primary: '#20382e',
   gold: '#b8933d',
-  ink: '#232a33',
-  muted: '#5f6b78',
-  hairline: '#d9dee4',
-  zebra: '#f5f6f8',
-  footerText: '#c9d4e6',
+  ink: '#1c1917',
+  muted: '#57534e',
+  hairline: '#d6d3d1',
+  zebra: '#f5f5f4',
+  footerText: '#d4e0d9',
   goldSoft: '#e8dfc8',
 } as const;
 
@@ -220,7 +220,7 @@ export function bandRange(b: LegendBand): string {
 export class LayoutBuilder {
   readonly pages: PdfPage[] = [{ ops: [] }];
   y = 0;
-  /** Drawn at the top of every continuation page (slim navy + gold band). */
+  /** Drawn at the top of every continuation page (slim green + gold band). */
   onNewPage: ((b: LayoutBuilder) => void) | null = null;
 
   private get page(): PdfPage {
@@ -244,21 +244,21 @@ export class LayoutBuilder {
 }
 
 function continuationBand(b: LayoutBuilder): void {
-  b.emit({ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: 6, fill: COLOR.navy });
+  b.emit({ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: 6, fill: COLOR.primary });
   b.emit({ kind: 'rect', x: 0, y: 6, w: PAGE.width, h: 1.6, fill: COLOR.gold });
 }
 
 // ───────────────────────────── Page sections ───────────────────────────────
 
-/** Certificate header: navy band + gold rule, crest in a gold ring, serif name,
- *  italic motto, navy/gold double rule, letter-spaced document title. */
+/** Certificate header: green band + gold rule, crest in a gold ring, serif name,
+ *  italic motto, green/gold double rule, letter-spaced document title. */
 export function drawCertificateHeader(
   b: LayoutBuilder,
   school: SchoolBrand,
   title: string,
   subtitle: string,
 ): void {
-  b.emit({ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: 9, fill: COLOR.navy });
+  b.emit({ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: 9, fill: COLOR.primary });
   b.emit({ kind: 'rect', x: 0, y: 9, w: PAGE.width, h: 2, fill: COLOR.gold });
 
   let nameY = 34;
@@ -279,7 +279,7 @@ export function drawCertificateHeader(
       cx: PAGE.width / 2,
       cy,
       r: r - 3,
-      stroke: COLOR.navy,
+      stroke: COLOR.primary,
       lineWidth: 0.8,
     });
     b.emit({
@@ -301,7 +301,7 @@ export function drawCertificateHeader(
     align: 'center',
     size: 19,
     font: FONT.serifBold,
-    color: COLOR.navy,
+    color: COLOR.primary,
     charSpacing: 1,
   });
   let y = nameY + 25;
@@ -319,14 +319,14 @@ export function drawCertificateHeader(
     });
     y += 15;
   }
-  // Navy + gold double rule
+  // Green + gold double rule
   b.emit({
     kind: 'line',
     x1: MARGIN,
     y1: y,
     x2: PAGE.width - MARGIN,
     y2: y,
-    color: COLOR.navy,
+    color: COLOR.primary,
     width: 2,
   });
   b.emit({
@@ -348,7 +348,7 @@ export function drawCertificateHeader(
     align: 'center',
     size: 12,
     font: FONT.serifBold,
-    color: COLOR.navy,
+    color: COLOR.primary,
     charSpacing: 3,
   });
   b.emit({
@@ -365,7 +365,7 @@ export function drawCertificateHeader(
   b.y = y + 46;
 }
 
-/** Formal details grid: navy-edged bordered label/value cells. */
+/** Formal details grid: green-edged bordered label/value cells. */
 export function drawDetailsGrid(b: LayoutBuilder, pairs: [string, string][]): void {
   const cols = 4;
   const rows = Math.ceil(pairs.length / cols);
@@ -390,7 +390,7 @@ export function drawDetailsGrid(b: LayoutBuilder, pairs: [string, string][]): vo
           align: 'left',
           size: 6.3,
           font: FONT.sansBold,
-          color: COLOR.navy,
+          color: COLOR.primary,
           charSpacing: 0.5,
         });
         b.emit({
@@ -413,19 +413,19 @@ export function drawDetailsGrid(b: LayoutBuilder, pairs: [string, string][]): vo
     y: top,
     w: CONTENT_W,
     h: rows * cellH,
-    stroke: COLOR.navy,
+    stroke: COLOR.primary,
     lineWidth: 1.2,
   });
   b.y = top + rows * cellH + 12;
 }
 
-/** Navy summary band with gold dividers (GPA / Average / Class Position …). */
+/** Green summary band with gold dividers (GPA / Average / Class Position …). */
 export function drawSummaryBand(b: LayoutBuilder, items: { label: string; value: string }[]): void {
   const h = 34;
   b.ensureSpace(h + 6);
   const top = b.y;
   const cellW = CONTENT_W / items.length;
-  b.emit({ kind: 'rect', x: MARGIN, y: top, w: CONTENT_W, h, fill: COLOR.navy });
+  b.emit({ kind: 'rect', x: MARGIN, y: top, w: CONTENT_W, h, fill: COLOR.primary });
   items.forEach((item, i) => {
     const x = MARGIN + i * cellW;
     if (i > 0) {
@@ -477,7 +477,7 @@ function drawSectionHeading(b: LayoutBuilder, title: string): void {
     align: 'left',
     size: 9,
     font: FONT.serifBold,
-    color: COLOR.navy,
+    color: COLOR.primary,
     charSpacing: 1.8,
   });
   b.emit({
@@ -496,8 +496,8 @@ const HEADER_H = 18;
 const GOLD_RULE = 1.4;
 const ROW_H = 17.5;
 
-/** Ruled results table: navy header with gold underline, hairline row
- *  separators, subtle zebra, grades set in bold navy (no pills). Re-emits the
+/** Ruled results table: green header with gold underline, hairline row
+ *  separators, subtle zebra, grades set in bold green (no pills). Re-emits the
  *  header after every page break. */
 export function drawRuledTable(
   b: LayoutBuilder,
@@ -508,7 +508,7 @@ export function drawRuledTable(
 ): void {
   const emitHeader = () => {
     const y = b.y;
-    b.emit({ kind: 'rect', x: MARGIN, y, w: CONTENT_W, h: HEADER_H, fill: COLOR.navy });
+    b.emit({ kind: 'rect', x: MARGIN, y, w: CONTENT_W, h: HEADER_H, fill: COLOR.primary });
     b.emit({
       kind: 'rect',
       x: MARGIN,
@@ -523,7 +523,7 @@ export function drawRuledTable(
       y1: y,
       x2: MARGIN,
       y2: y + HEADER_H,
-      color: COLOR.navy,
+      color: COLOR.primary,
       width: 0.8,
     });
     b.emit({
@@ -532,7 +532,7 @@ export function drawRuledTable(
       y1: y,
       x2: PAGE.width - MARGIN,
       y2: y + HEADER_H,
-      color: COLOR.navy,
+      color: COLOR.primary,
       width: 0.8,
     });
     let hx = MARGIN;
@@ -570,7 +570,7 @@ export function drawRuledTable(
     row.forEach((cell, ci) => {
       const col = columns[ci];
       if (ci === gradeCol) {
-        // Grade set in bold navy ink — no pastel pill.
+        // Grade set in bold green ink — no pastel pill.
         b.emit({
           kind: 'text',
           text: cell,
@@ -580,7 +580,7 @@ export function drawRuledTable(
           align: col.align ?? 'left',
           size: 9.5,
           font: FONT.serifBold,
-          color: COLOR.navy,
+          color: COLOR.primary,
         });
       } else {
         const isKey = ci <= 1;
@@ -635,7 +635,7 @@ export function drawRuledTable(
     y1: b.y,
     x2: PAGE.width - MARGIN,
     y2: b.y,
-    color: COLOR.navy,
+    color: COLOR.primary,
     width: 0.9,
   });
   b.y += tailPad;
@@ -679,7 +679,7 @@ export function drawLegend(b: LayoutBuilder, bands: LegendBand[]): void {
       align: 'center',
       size: 8.5,
       font: FONT.serifBold,
-      color: COLOR.navy,
+      color: COLOR.primary,
     });
     b.emit({
       kind: 'text',
@@ -720,7 +720,7 @@ export function drawRemarksBlock(b: LayoutBuilder, title: string, body: string):
     align: 'left',
     size: 7.2,
     font: FONT.sansBold,
-    color: COLOR.navy,
+    color: COLOR.primary,
     charSpacing: 0.9,
   });
   lines.forEach((line, i) => {
@@ -840,12 +840,12 @@ export function drawSignatureRow(
   b.y = top + H;
 }
 
-/** Navy box with the cumulative GPA, guarded so it lands whole on one page. */
+/** Green box with the cumulative GPA, guarded so it lands whole on one page. */
 export function drawCgpaBox(b: LayoutBuilder, label: string): void {
   b.ensureSpace(40);
   const top = b.y + 2;
   b.emit({ kind: 'rect', x: MARGIN, y: top, w: CONTENT_W, h: 1.2, fill: COLOR.gold });
-  b.emit({ kind: 'rect', x: MARGIN, y: top + 1.2, w: CONTENT_W, h: 26, fill: COLOR.navy });
+  b.emit({ kind: 'rect', x: MARGIN, y: top + 1.2, w: CONTENT_W, h: 26, fill: COLOR.primary });
   b.emit({ kind: 'rect', x: MARGIN, y: top + 27.2, w: CONTENT_W, h: 1.2, fill: COLOR.gold });
   b.emit({
     kind: 'text',
@@ -862,7 +862,7 @@ export function drawCgpaBox(b: LayoutBuilder, label: string): void {
   b.y = top + 28.4 + 12;
 }
 
-/** Page-numbered navy footer band on **every** page. Applied after layout, so
+/** Page-numbered green footer band on **every** page. Applied after layout, so
  *  continuation pages can never be left footered-out (regression guard). */
 export function attachFooters(b: LayoutBuilder, note: string): void {
   const total = b.pages.length;
@@ -881,7 +881,7 @@ export function attachFooters(b: LayoutBuilder, note: string): void {
       y: PAGE.height - FOOTER_H,
       w: PAGE.width,
       h: FOOTER_H,
-      fill: COLOR.navy,
+      fill: COLOR.primary,
     });
     page.ops.push({
       kind: 'text',
@@ -946,7 +946,7 @@ function drawTermBlock(
     align: 'left',
     size: 11,
     font: FONT.serifBold,
-    color: COLOR.navy,
+    color: COLOR.primary,
   });
   b.emit({
     kind: 'line',
