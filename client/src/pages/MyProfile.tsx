@@ -5,7 +5,7 @@ import StudentProfile from './StudentProfile';
 import TeacherProfile from './TeacherProfile';
 
 /**
- * "My Profile" — a read-only self-view for teachers and students.
+ * "My profile" — a read-only self-view for teachers and students.
  * A teacher/student opens this from the sidebar to see their own profile,
  * assignments and academic history without needing admin access.
  */

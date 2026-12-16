@@ -33,23 +33,37 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((kind: ToastKind, message: string) => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, kind, message }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
+    setTimeout(
+      () => setToasts((t) => t.filter((x) => x.id !== id)),
+      kind === 'error' ? 8000 : 4200,
+    );
   }, []);
 
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-80 flex-col gap-2">
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 top-16 z-[100] flex flex-col gap-2 sm:left-auto sm:w-80"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
             className={cx(
-              'pointer-events-auto flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-lg',
+              'pointer-events-auto flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm shadow-lg',
               styles[t.kind],
             )}
           >
             <Icon name={icons[t.kind]} size={17} className="mt-0.5" />
             <span className="flex-1">{t.message}</span>
+            <button
+              className="-m-1 rounded p-1 opacity-70 hover:opacity-100"
+              aria-label="Dismiss message"
+              onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}
+            >
+              <Icon name="x" size={14} />
+            </button>
           </div>
         ))}
       </div>

@@ -41,7 +41,7 @@ export function PasswordConfirmDialog({
 
   return (
     <Modal open={open} onClose={onCancel} title={title}>
-      <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+      <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
         <Icon name="shield" size={18} className="mt-0.5 shrink-0" />
         <p>{message}</p>
       </div>
@@ -67,7 +67,7 @@ export function PasswordConfirmDialog({
           {show ? 'Hide' : 'Show'}
         </button>
       </div>
-      <p className="mt-1.5 text-xs text-slate-400">
+      <p className="mt-1.5 text-xs text-stone-500 dark:text-stone-400">
         For your security, destructive actions require step-up verification. Failed attempts are
         recorded in the audit log.
       </p>

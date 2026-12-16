@@ -1,17 +1,17 @@
 import { useState } from 'react';
 
-import { Chart } from '../components/Chart';
+import { GpaTrend } from '../components/Chart';
 import { Icon } from '../components/Icon';
+import { SubjectResults } from '../components/SubjectResults';
 import { useToast } from '../components/toast';
-import { Badge, EmptyState, PageHeader, TableSkeleton } from '../components/ui';
+import { EmptyState, PageHeader, Stat, StatStrip, TableSkeleton } from '../components/ui';
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
-import { downloadBlob, gradeBadgeClass, ordinal } from '../lib/utils';
+import { useStudentResults } from '../lib/useStudentResults';
+import { downloadBlob, ordinal } from '../lib/utils';
 
-import type { ChartConfiguration } from 'chart.js';
-
-import type { AcademicYear, StudentResultsResponse } from '../lib/types';
+import type { AcademicYear } from '../lib/types';
 
 interface TrendPoint {
   semester: string;
@@ -36,17 +36,7 @@ export default function MyGrades() {
     [],
   );
 
-  const { data, loading } = useQuery(
-    () =>
-      studentId
-        ? api
-            .get<StudentResultsResponse>(
-              `/students/${studentId}/results${semesterId ? `?semesterId=${semesterId}` : ''}`,
-            )
-            .then((r) => r.data)
-        : Promise.resolve(undefined),
-    [studentId, semesterId],
-  );
+  const { data, loading, error } = useStudentResults(studentId, semesterId);
 
   const { data: trend } = useQuery(
     () =>
@@ -69,30 +59,6 @@ export default function MyGrades() {
     }
   };
 
-  const trendConfig: ChartConfiguration = {
-    type: 'line',
-    data: {
-      labels: (trend?.points ?? []).map((p) => p.semester),
-      datasets: [
-        {
-          label: 'GPA',
-          data: (trend?.points ?? []).map((p) => p.gpa),
-          borderColor: '#2d5442',
-          backgroundColor: 'rgba(45,84,66,0.12)',
-          fill: true,
-          tension: 0.35,
-          pointRadius: 5,
-          pointBackgroundColor: '#2d5442',
-        },
-      ],
-    },
-    options: {
-      maintainAspectRatio: false,
-      scales: { y: { min: 0, max: 4 } },
-      plugins: { legend: { display: false } },
-    },
-  };
-
   if (!studentId) {
     return (
       <EmptyState
@@ -109,130 +75,116 @@ export default function MyGrades() {
   return (
     <div>
       <PageHeader
-        title="My Grades"
+        title={isParent ? 'Academic progress' : 'My grades'}
         subtitle="Published results, GPA history and transcripts."
         actions={
           <button className="btn-secondary" onClick={() => void downloadTranscript()}>
-            <Icon name="download" size={15} /> Download Transcript
+            <Icon name="download" size={15} /> Download transcript
           </button>
         }
       />
 
-      <div className="card mb-4 flex flex-wrap items-center gap-3 p-4">
+      <div className="mb-6 grid gap-3 sm:flex">
         {isParent && (
+          <div className="sm:w-72">
+            <label className="label" htmlFor="grades-child">
+              Child
+            </label>
+            <select
+              id="grades-child"
+              className="input"
+              value={childId}
+              onChange={(e) => setChildId(e.target.value)}
+            >
+              {children.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.user.name} ·{' '}
+                  {c.classRoom ? `${c.classRoom.name} ${c.classRoom.stream}` : c.admissionNumber}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="sm:w-56">
+          <label className="label" htmlFor="grades-term">
+            Term
+          </label>
           <select
-            className="input max-w-xs"
-            value={childId}
-            onChange={(e) => setChildId(e.target.value)}
+            id="grades-term"
+            className="input"
+            value={semesterId}
+            onChange={(e) => setSemesterId(e.target.value)}
           >
-            {children.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.user.name} —{' '}
-                {c.classRoom ? `${c.classRoom.name} ${c.classRoom.stream}` : c.admissionNumber}
+            <option value="">Latest published</option>
+            {year?.semesters.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+                {s.isCurrent ? ' (current)' : ''}
               </option>
             ))}
           </select>
-        )}
-        <select
-          className="input max-w-xs"
-          value={semesterId}
-          onChange={(e) => setSemesterId(e.target.value)}
-        >
-          <option value="">Current term</option>
-          {year?.semesters.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        {data?.semester && (
-          <span className="ml-auto text-sm text-slate-400">{data.semester.name}</span>
-        )}
+        </div>
       </div>
 
       {loading ? (
-        <TableSkeleton />
-      ) : !data ? null : (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-4">
-            {[
-              { label: 'GPA', value: data.gpa ? data.gpa.gpa.toFixed(2) : '—', sub: 'out of 4.00' },
-              {
-                label: 'Average',
-                value: data.gpa ? `${data.gpa.average.toFixed(1)}%` : '—',
-                sub: 'all subjects',
-              },
-              {
-                label: 'Position',
-                value: data.gpa?.position ? ordinal(data.gpa.position) : '—',
-                sub: data.gpa?.classSize ? `of ${data.gpa.classSize}` : 'class',
-              },
-              {
-                label: 'Credits',
-                value: data.gpa ? String(data.gpa.totalCredits) : '—',
-                sub: 'credit units',
-              },
-            ].map((s) => (
-              <div key={s.label} className="card p-4 text-center">
-                <div className="text-xs uppercase tracking-wide text-slate-400">{s.label}</div>
-                <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-                  {s.value}
-                </div>
-                <div className="text-xs text-slate-400">{s.sub}</div>
-              </div>
-            ))}
-          </div>
+        <div className="card">
+          <TableSkeleton />
+        </div>
+      ) : !data ? (
+        <div className="card">
+          <EmptyState
+            title="We couldn't load these results"
+            hint={error ?? undefined}
+            icon="warning"
+          />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {data.gpa && (
+            <StatStrip>
+              <Stat
+                label="Average score"
+                value={`${data.gpa.average.toFixed(1)}%`}
+                hint="all subjects"
+              />
+              <Stat
+                label="Position in class"
+                value={data.gpa.position ? ordinal(data.gpa.position) : '—'}
+                hint={data.gpa.classSize ? `of ${data.gpa.classSize} students` : undefined}
+              />
+              <Stat label="GPA" value={data.gpa.gpa.toFixed(2)} hint="out of 4.00" />
+              <Stat label="Credits" value={data.gpa.totalCredits} hint="credit units" />
+            </StatStrip>
+          )}
 
-          <div className="card overflow-hidden">
-            <h3 className="border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-              Subject Results
-            </h3>
-            {data.results.length === 0 ? (
-              <EmptyState title="No published results for this term" />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="border-b border-slate-200 dark:border-slate-800">
-                    <tr>
-                      <th className="th">Code</th>
-                      <th className="th">Subject</th>
-                      <th className="th">Credits</th>
-                      <th className="th">Score</th>
-                      <th className="th">Grade</th>
-                      <th className="th">Point</th>
-                      <th className="th">Rank</th>
-                      <th className="th">Remark</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.results.map((r) => (
-                      <tr
-                        key={r.id}
-                        className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                      >
-                        <td className="td font-mono text-xs">{r.subject.code}</td>
-                        <td className="td font-medium">{r.subject.name}</td>
-                        <td className="td">{r.subject.creditUnits}</td>
-                        <td className="td font-semibold">{r.percentage.toFixed(1)}%</td>
-                        <td className="td">
-                          <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                        </td>
-                        <td className="td">{r.gradePoint.toFixed(1)}</td>
-                        <td className="td">{ordinal(r.position)}</td>
-                        <td className="td text-slate-500 dark:text-slate-400">{r.remark}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {(trend?.points.length ?? 0) > 0 && (
-            <div className="card p-5">
-              <h3 className="mb-4 font-semibold">GPA Trend Across Terms</h3>
-              <Chart config={trendConfig} />
+          <section className="card overflow-hidden">
+            <div className="border-b border-stone-200 px-4 py-4 sm:px-5 dark:border-stone-800">
+              <h2 className="card-title">Subject results, {data.semester.name}</h2>
+              {data.waitingFor && (
+                <p className="text-sm text-stone-600 dark:text-stone-400">
+                  {data.waitingFor} is not published yet.
+                </p>
+              )}
             </div>
+            {data.results.length === 0 ? (
+              <EmptyState
+                title={`${data.semester.name} is not published yet`}
+                hint="Choose another term above, or wait for the notification."
+                icon="book"
+              />
+            ) : (
+              <SubjectResults results={data.results} />
+            )}
+          </section>
+
+          {trend && trend.points.length > 0 && (
+            <section className="card p-5">
+              <h2 className="card-title mb-3">GPA by term</h2>
+              <GpaTrend
+                label="GPA"
+                points={trend.points.map((p) => ({ term: p.semester, gpa: p.gpa }))}
+              />
+            </section>
           )}
         </div>
       )}

@@ -80,7 +80,7 @@ export default function Parents() {
   const onSubmit = async (values: ParentForm) => {
     try {
       const { data: created } = await api.post<{ user: { email: string } }>('/parents', values);
-      toast('success', `Parent account created — ${created.user.email}`);
+      toast('success', `Parent account created: ${created.user.email}`);
       setModalOpen(false);
       void refetch();
     } catch (err) {
@@ -156,14 +156,16 @@ export default function Parents() {
         subtitle="Manage parent accounts and the students linked to each one."
         actions={
           <button className="btn-primary" onClick={() => setModalOpen(true)}>
-            <Icon name="user-plus" size={15} /> Add Parent
+            <Icon name="user-plus" size={15} /> Add parent
           </button>
         }
       />
 
-      <div className="card mb-4 p-4">
+      <div className="mb-4">
         <input
-          className="input max-w-xs"
+          type="search"
+          aria-label="Search name or email…"
+          className="input max-w-sm"
           placeholder="Search name or email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -178,35 +180,35 @@ export default function Parents() {
         <EmptyState
           title="No parents found"
           icon="users"
-          hint="Create a parent account, then link their children — the parent can then sign in and follow their children's academic progress."
+          hint="Create a parent account, then link their children. The parent can then sign in and follow their children's academic progress."
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {data.data.map((p) => (
             <div key={p.id} className="card p-5">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-sm font-bold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-brand-100 text-sm font-semibold text-brand-800 dark:bg-brand-500/20 dark:text-brand-300">
                     {initials(p.user.name)}
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-slate-900 dark:text-white">
+                    <div className="truncate font-semibold text-stone-900 dark:text-white">
                       {p.user.name}
                     </div>
-                    <div className="truncate text-xs text-slate-400">
+                    <div className="truncate text-xs text-stone-500 dark:text-stone-400">
                       {p.user.email}
                       {p.user.phone ? ` · ${p.user.phone}` : ''}
                     </div>
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                       {p.children.length === 0
                         ? 'No children linked'
                         : `${p.children.length} linked child${p.children.length === 1 ? '' : 'ren'}`}
                     </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex flex-wrap gap-1">
                   <button
-                    className="btn-secondary px-3 py-1.5 text-xs"
+                    className="btn-secondary px-3 py-1.5"
                     onClick={() => {
                       setLinking(p);
                       setLinkStudentId('');
@@ -215,7 +217,7 @@ export default function Parents() {
                     Link child
                   </button>
                   <button
-                    className="btn-ghost px-3 py-1.5 text-xs"
+                    className="btn-ghost px-3 py-1.5"
                     title="Reset password"
                     onClick={() => {
                       setResetTarget(p);
@@ -225,7 +227,7 @@ export default function Parents() {
                     Reset password
                   </button>
                   <button
-                    className="btn-ghost px-3 py-1.5 text-xs text-rose-500"
+                    className="btn-ghost btn-quiet-danger px-3 py-1.5"
                     title="Delete parent"
                     onClick={() => setDeleting(p)}
                   >
@@ -238,7 +240,7 @@ export default function Parents() {
                   {p.children.map((c) => (
                     <Badge
                       key={c.id}
-                      className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                      className="bg-brand-50 py-1 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300"
                     >
                       <Link to={`/students/${c.id}`} className="hover:underline">
                         {c.user.name} ·{' '}
@@ -247,8 +249,9 @@ export default function Parents() {
                           : c.admissionNumber}
                       </Link>
                       <button
-                        className="ml-1.5 opacity-60 hover:opacity-100"
+                        className="-my-1 -mr-1.5 ml-1 inline-flex h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10 items-center justify-center rounded hover:bg-brand-200 dark:hover:bg-brand-500/30"
                         title="Unlink this child"
+                        aria-label={`Unlink ${c.user.name}`}
                         onClick={() => setUnlinking({ parent: p, child: c })}
                       >
                         <Icon name="x" size={11} />
@@ -262,55 +265,81 @@ export default function Parents() {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Parent">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add parent">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="label">Full name</label>
+              <label className="label" htmlFor="parents-f1">
+                Full name
+              </label>
               <input
+                id="parents-f1"
                 className="input"
                 {...register('name')}
                 placeholder="e.g. Jean Bosco Nkurunziza"
               />
-              {errors.name && <p className="mt-1 text-xs text-rose-500">{errors.name.message}</p>}
+              {errors.name && (
+                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  {errors.name.message}
+                </p>
+              )}
             </div>
             <div>
-              <label className="label">Email</label>
+              <label className="label" htmlFor="parents-f2">
+                Email
+              </label>
               <input
+                id="parents-f2"
                 className="input"
                 type="email"
                 {...register('email')}
                 placeholder="parent@school.rw"
               />
-              {errors.email && <p className="mt-1 text-xs text-rose-500">{errors.email.message}</p>}
+              {errors.email && (
+                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
             <div>
-              <label className="label">Password</label>
+              <label className="label" htmlFor="parents-f3">
+                Password
+              </label>
               <input
+                id="parents-f3"
                 className="input"
                 type="text"
                 {...register('password')}
                 placeholder="Min 8, letter + number"
               />
               {errors.password && (
-                <p className="mt-1 text-xs text-rose-500">{errors.password.message}</p>
+                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  {errors.password.message}
+                </p>
               )}
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Phone (optional)</label>
-              <input className="input" {...register('phone')} placeholder="+250 7xx xxx xxx" />
+              <label className="label" htmlFor="parents-f4">
+                Phone (optional)
+              </label>
+              <input
+                id="parents-f4"
+                className="input"
+                {...register('phone')}
+                placeholder="+250 7xx xxx xxx"
+              />
             </div>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             The parent signs in with this email and password. Once created, link their children from
-            this page — or use the “Parent email” field when registering students.
+            this page, or use the “Parent email” field when registering students.
           </p>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </button>
             <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? 'Creating…' : 'Create Parent'}
+              {isSubmitting ? 'Creating…' : 'Create parent'}
             </button>
           </div>
         </form>
@@ -319,17 +348,17 @@ export default function Parents() {
       <Modal
         open={!!linking}
         onClose={() => setLinking(null)}
-        title={`Link a child — ${linking?.user.name ?? ''}`}
+        title={`Link a child: ${linking?.user.name ?? ''}`}
       >
         <div className="space-y-4">
           <div>
             <label className="label">Child (unlinked students)</label>
             {!unlinked ? (
-              <div className="input bg-slate-50 text-slate-400 dark:bg-slate-800/60">
+              <div className="input bg-stone-50 text-stone-500 dark:text-stone-400 dark:bg-stone-800/60">
                 Loading students…
               </div>
             ) : unlinked.total === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-400 dark:border-slate-700">
+              <div className="rounded-lg border border-dashed border-stone-300 p-4 text-sm text-stone-500 dark:text-stone-400 dark:border-stone-700">
                 All students are already linked to a parent. Edit a student in Admin → Students to
                 change which parent they belong to.
               </div>
@@ -342,15 +371,15 @@ export default function Parents() {
                 <option value="">Select a student…</option>
                 {unlinked.data.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.user.name} — {s.admissionNumber}
+                    {s.user.name} · {s.admissionNumber}
                     {s.classRoom ? ` · ${s.classRoom.name} ${s.classRoom.stream}` : ''}
                   </option>
                 ))}
               </select>
             )}
             {unlinked && unlinked.total > 100 && (
-              <p className="mt-1.5 text-xs text-slate-400">
-                {unlinked.total - 100} more unlinked students — refine with search on the Students
+              <p className="mt-1.5 text-xs text-stone-500 dark:text-stone-400">
+                {unlinked.total - 100} more unlinked students. Refine with search on the Students
                 page if needed.
               </p>
             )}
@@ -364,7 +393,7 @@ export default function Parents() {
               onClick={() => void linkChild()}
               disabled={!linkStudentId || linkBusy}
             >
-              {linkBusy ? 'Linking…' : 'Link Child'}
+              {linkBusy ? 'Linking…' : 'Link child'}
             </button>
           </div>
         </div>
@@ -373,19 +402,22 @@ export default function Parents() {
       <Modal
         open={!!resetTarget}
         onClose={() => setResetTarget(null)}
-        title={`Reset password — ${resetTarget?.user.name ?? ''}`}
+        title={`Reset password: ${resetTarget?.user.name ?? ''}`}
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-stone-500 dark:text-stone-400">
             Set a new password for{' '}
-            <span className="font-medium text-slate-700 dark:text-slate-200">
+            <span className="font-medium text-stone-700 dark:text-stone-200">
               {resetTarget?.user.email}
             </span>
             . All of the parent&apos;s existing sessions will be ended.
           </p>
           <div>
-            <label className="label">New password</label>
+            <label className="label" htmlFor="parents-f5">
+              New password
+            </label>
             <input
+              id="parents-f5"
               className="input"
               type="text"
               value={newPassword}
@@ -402,7 +434,7 @@ export default function Parents() {
               disabled={!newPassword || resetBusy}
               onClick={() => void doReset()}
             >
-              {resetBusy ? 'Resetting…' : 'Reset Password'}
+              {resetBusy ? 'Resetting…' : 'Reset password'}
             </button>
           </div>
         </div>
@@ -411,7 +443,7 @@ export default function Parents() {
       <PasswordConfirmDialog
         open={!!deleting}
         busy={deleteBusy}
-        title="Delete parent — security check"
+        title="Delete parent"
         message={`You are about to permanently delete ${deleting?.user.name} (${deleting?.user.email}). Their login account will be removed and ${deleting?.children.length ?? 0} linked student${deleting?.children.length === 1 ? '' : 's'} will be unlinked (the students themselves are kept). This cannot be undone.`}
         confirmText="Delete permanently"
         onConfirm={(pw) => void doDelete(pw)}

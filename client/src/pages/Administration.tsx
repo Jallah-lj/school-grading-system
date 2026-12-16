@@ -6,7 +6,7 @@ import { useToast } from '../components/toast';
 import { Badge, Modal, PageHeader, TableSkeleton } from '../components/ui';
 import { api, apiError, apiUrl } from '../lib/api';
 import { useQuery } from '../lib/useQuery';
-import { cx, downloadBlob, fmtDate } from '../lib/utils';
+import { cx, downloadBlob, statusLabel, fmtDate } from '../lib/utils';
 
 import type {
   AcademicYear,
@@ -19,7 +19,7 @@ import type {
   TeacherRow,
 } from '../lib/types';
 
-const TABS = ['School', 'Users', 'Subjects', 'Classes', 'Grade Scales', 'Academic Years'] as const;
+const TABS = ['School', 'Users', 'Subjects', 'Classes', 'Grade scales', 'Academic years'] as const;
 type Tab = (typeof TABS)[number];
 
 /* ------------------------------- Users tab ------------------------------- */
@@ -89,7 +89,7 @@ function UsersTab() {
     ({
       ADMIN: 'bg-brand-100 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300',
       TEACHER: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
-      STUDENT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+      STUDENT: 'bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300',
       PARENT: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
     })[r] ?? '';
 
@@ -102,7 +102,7 @@ function UsersTab() {
             onClick={() => setRole(r)}
             className={cx(
               'btn px-3 py-1.5 text-xs',
-              role === r ? 'bg-indigo-600 text-white' : 'btn-secondary',
+              role === r ? 'bg-brand-600 text-white' : 'btn-secondary',
             )}
           >
             {r === '' ? 'All' : r.charAt(0) + r.slice(1).toLowerCase() + 's'}
@@ -117,7 +117,7 @@ function UsersTab() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
+              <thead className="border-b border-stone-200 dark:border-stone-800">
                 <tr>
                   <th className="th">User</th>
                   <th className="th">Role</th>
@@ -130,7 +130,7 @@ function UsersTab() {
                 {(data?.data ?? []).map((u) => (
                   <tr
                     key={u.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                    className="border-b border-stone-100 last:border-0 dark:border-stone-800"
                   >
                     <td className="td">
                       <div className="flex items-center gap-1.5 font-medium">
@@ -138,13 +138,13 @@ function UsersTab() {
                         {u.signature && (
                           <span
                             title="Digital signature on file"
-                            className="inline-flex text-emerald-500"
+                            className="inline-flex text-emerald-700 dark:text-emerald-400"
                           >
                             <Icon name="pen" size={13} />
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-400">{u.email}</div>
+                      <div className="text-xs text-stone-500 dark:text-stone-400">{u.email}</div>
                     </td>
                     <td className="td">
                       <select
@@ -162,14 +162,16 @@ function UsersTab() {
                           </option>
                         ))}
                       </select>{' '}
-                      <Badge className={roleBadge(u.role)}>{u.role}</Badge>
+                      <Badge className={roleBadge(u.role)}>{statusLabel(u.role)}</Badge>
                     </td>
-                    <td className="td text-slate-400">{fmtDate(u.lastLoginAt)}</td>
+                    <td className="td text-stone-500 dark:text-stone-400">
+                      {fmtDate(u.lastLoginAt)}
+                    </td>
                     <td className="td">
                       <Badge
                         className={
                           u.isActive
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                            ? 'bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400'
                             : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
                         }
                       >
@@ -187,7 +189,10 @@ function UsersTab() {
                         Reset password
                       </button>
                       <button
-                        className={cx('btn-ghost px-2 py-1 text-xs', u.isActive && 'text-rose-500')}
+                        className={cx(
+                          'btn-ghost px-2 py-1 text-xs',
+                          u.isActive && 'text-rose-600 dark:text-rose-400',
+                        )}
                         onClick={() => setConfirmToggle(u)}
                       >
                         {u.isActive ? 'Deactivate' : 'Activate'}
@@ -203,12 +208,15 @@ function UsersTab() {
       <Modal
         open={!!resetTarget}
         onClose={() => setResetTarget(null)}
-        title={`Reset password — ${resetTarget?.name ?? ''}`}
+        title={`Reset password: ${resetTarget?.name ?? ''}`}
       >
         <div className="space-y-4">
           <div>
-            <label className="label">New password</label>
+            <label className="label" htmlFor="administration-f1">
+              New password
+            </label>
             <input
+              id="administration-f1"
               className="input"
               type="text"
               value={newPassword}
@@ -221,7 +229,7 @@ function UsersTab() {
               Cancel
             </button>
             <button className="btn-primary" onClick={() => void doReset()}>
-              Reset Password
+              Reset password
             </button>
           </div>
         </div>
@@ -252,7 +260,7 @@ function UsersTab() {
             ? `Change ${confirmRole.user.name}'s role from ${confirmRole.user.role} to ${confirmRole.role}? This immediately affects their permissions.`
             : ''
         }
-        confirmText="Change Role"
+        confirmText="Change role"
         onConfirm={() => void changeRole()}
         onCancel={() => setConfirmRole(null)}
       />
@@ -347,7 +355,7 @@ function SubjectsTab() {
             setFormOpen(true);
           }}
         >
-          + New Subject
+          + New subject
         </button>
       </div>
       {loading ? (
@@ -358,7 +366,7 @@ function SubjectsTab() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
+              <thead className="border-b border-stone-200 dark:border-stone-800">
                 <tr>
                   <th className="th">Code</th>
                   <th className="th">Subject</th>
@@ -372,15 +380,15 @@ function SubjectsTab() {
                 {(data?.data ?? []).map((s) => (
                   <tr
                     key={s.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                    className="border-b border-stone-100 last:border-0 dark:border-stone-800"
                   >
                     <td className="td font-mono text-xs font-semibold">{s.code}</td>
                     <td className="td font-medium">{s.name}</td>
                     <td className="td">{s.creditUnits}</td>
-                    <td className="td text-slate-400">{s.department ?? '—'}</td>
+                    <td className="td text-stone-500 dark:text-stone-400">{s.department ?? '—'}</td>
                     <td className="td">
                       <button
-                        className="text-indigo-500 hover:underline"
+                        className="text-brand-700 dark:text-brand-300 hover:underline"
                         onClick={() => openComponents(s)}
                       >
                         {s.components?.length ?? 0} configured
@@ -414,13 +422,16 @@ function SubjectsTab() {
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editing ? 'Edit Subject' : 'New Subject'}
+        title={editing ? 'Edit subject' : 'New subject'}
       >
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="label">Code</label>
+              <label className="label" htmlFor="administration-f2">
+                Code
+              </label>
               <input
+                id="administration-f2"
                 className="input"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
@@ -428,8 +439,11 @@ function SubjectsTab() {
               />
             </div>
             <div>
-              <label className="label">Name</label>
+              <label className="label" htmlFor="administration-f3">
+                Name
+              </label>
               <input
+                id="administration-f3"
                 className="input"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -437,8 +451,11 @@ function SubjectsTab() {
               />
             </div>
             <div>
-              <label className="label">Credit units</label>
+              <label className="label" htmlFor="administration-f4">
+                Credit units
+              </label>
               <input
+                id="administration-f4"
                 className="input"
                 type="number"
                 min={1}
@@ -448,8 +465,11 @@ function SubjectsTab() {
               />
             </div>
             <div>
-              <label className="label">Department (optional)</label>
+              <label className="label" htmlFor="administration-f5">
+                Department (optional)
+              </label>
               <input
+                id="administration-f5"
                 className="input"
                 value={form.department}
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
@@ -476,9 +496,9 @@ function SubjectsTab() {
         open={!!componentsOf}
         onClose={() => setComponentsOf(null)}
         wide
-        title={`Assessment Components — ${componentsOf?.name ?? ''}`}
+        title={`Assessment components: ${componentsOf?.name ?? ''}`}
       >
-        <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mb-4 text-sm text-stone-500 dark:text-stone-400">
           Define how this subject is assessed. Weights must total <strong>100</strong>.
         </p>
         <div className="space-y-2">
@@ -522,7 +542,7 @@ function SubjectsTab() {
                     setDrafts(next);
                   }}
                 />
-                <span className="text-xs text-slate-400">% weight</span>
+                <span className="text-xs text-stone-500 dark:text-stone-400">% weight</span>
               </div>
               <div className="flex items-center gap-1">
                 <input
@@ -536,10 +556,10 @@ function SubjectsTab() {
                     setDrafts(next);
                   }}
                 />
-                <span className="text-xs text-slate-400">max score</span>
+                <span className="text-xs text-stone-500 dark:text-stone-400">max score</span>
               </div>
               <button
-                className="btn-ghost px-2 text-rose-500"
+                className="btn-ghost px-2 text-rose-600 dark:text-rose-400"
                 onClick={() => setDrafts(drafts.filter((_, x) => x !== i))}
               >
                 <Icon name="x" size={13} />
@@ -639,7 +659,7 @@ function ClassesTab() {
             setFormOpen(true);
           }}
         >
-          + New Class
+          + New class
         </button>
       </div>
       {loading ? (
@@ -650,29 +670,33 @@ function ClassesTab() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
+              <thead className="border-b border-stone-200 dark:border-stone-800">
                 <tr>
                   <th className="th">Class</th>
                   <th className="th">Level</th>
-                  <th className="th">Academic Year</th>
-                  <th className="th">Homeroom Teacher</th>
+                  <th className="th">Academic year</th>
+                  <th className="th">Homeroom teacher</th>
                   <th className="th">Students</th>
-                  <th className="th">Subjects Taught</th>
+                  <th className="th">Subjects taught</th>
                 </tr>
               </thead>
               <tbody>
                 {(data?.data ?? []).map((c) => (
                   <tr
                     key={c.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                    className="border-b border-stone-100 last:border-0 dark:border-stone-800"
                   >
                     <td className="td font-medium">
                       {c.name} {c.stream}
                     </td>
                     <td className="td">{c.level}</td>
-                    <td className="td text-slate-400">{c.academicYear?.name}</td>
+                    <td className="td text-stone-500 dark:text-stone-400">
+                      {c.academicYear?.name}
+                    </td>
                     <td className="td">
-                      {c.homeroomTeacher?.user.name ?? <span className="text-slate-400">—</span>}
+                      {c.homeroomTeacher?.user.name ?? (
+                        <span className="text-stone-500 dark:text-stone-400">—</span>
+                      )}
                     </td>
                     <td className="td">{c._count?.students ?? 0}</td>
                     <td className="td">{c._count?.assignments ?? 0}</td>
@@ -683,12 +707,15 @@ function ClassesTab() {
           </div>
         </div>
       )}
-      <Modal open={formOpen} onClose={() => setFormOpen(false)} title="New Class">
+      <Modal open={formOpen} onClose={() => setFormOpen(false)} title="New class">
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="label">Name</label>
+              <label className="label" htmlFor="administration-f6">
+                Name
+              </label>
               <input
+                id="administration-f6"
                 className="input"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -696,8 +723,11 @@ function ClassesTab() {
               />
             </div>
             <div>
-              <label className="label">Stream / Section</label>
+              <label className="label" htmlFor="administration-f7">
+                Stream / Section
+              </label>
               <input
+                id="administration-f7"
                 className="input"
                 value={form.stream}
                 onChange={(e) => setForm({ ...form, stream: e.target.value })}
@@ -705,8 +735,11 @@ function ClassesTab() {
               />
             </div>
             <div>
-              <label className="label">Level</label>
+              <label className="label" htmlFor="administration-f8">
+                Level
+              </label>
               <input
+                id="administration-f8"
                 className="input"
                 type="number"
                 min={0}
@@ -716,8 +749,11 @@ function ClassesTab() {
               />
             </div>
             <div>
-              <label className="label">Academic year</label>
+              <label className="label" htmlFor="administration-f9">
+                Academic year
+              </label>
               <select
+                id="administration-f9"
                 className="input"
                 value={form.academicYearId}
                 onChange={(e) => setForm({ ...form, academicYearId: e.target.value })}
@@ -730,13 +766,16 @@ function ClassesTab() {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Homeroom teacher (optional)</label>
+              <label className="label" htmlFor="administration-f10">
+                Homeroom teacher (optional)
+              </label>
               <select
+                id="administration-f10"
                 className="input"
                 value={form.homeroomTeacherId}
                 onChange={(e) => setForm({ ...form, homeroomTeacherId: e.target.value })}
               >
-                <option value="">— None —</option>
+                <option value="">None</option>
                 {teachers?.data.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.user.name}
@@ -828,11 +867,11 @@ function GradeScalesTab() {
       ) : (
         (data?.data ?? []).map((s) => (
           <div key={s.id} className="card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
               <div className="flex items-center gap-3">
                 <span className="font-semibold">{s.name}</span>
                 {s.isActive && (
-                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <Badge className="bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400">
                     Active
                   </Badge>
                 )}
@@ -847,43 +886,52 @@ function GradeScalesTab() {
                   </button>
                 )}
                 <button className="btn-secondary px-3 py-1.5 text-xs" onClick={() => openEditor(s)}>
-                  Edit Scale
+                  Edit scale
                 </button>
               </div>
             </div>
-            <table className="w-full">
-              <thead>
-                <tr>
-                  <th className="th">Range</th>
-                  <th className="th">Grade</th>
-                  <th className="th">Point</th>
-                  <th className="th">Remark</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.bands.map((b) => (
-                  <tr
-                    key={b.id ?? b.letter}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                  >
-                    <td className="td font-mono text-xs">
-                      {b.minScore} – {b.maxScore}
-                    </td>
-                    <td className="td font-bold">{b.letter}</td>
-                    <td className="td">{b.gradePoint.toFixed(1)}</td>
-                    <td className="td text-slate-500 dark:text-slate-400">{b.remark}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr>
+                    <th className="th">Range</th>
+                    <th className="th">Grade</th>
+                    <th className="th">Point</th>
+                    <th className="th">Remark</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {s.bands.map((b) => (
+                    <tr
+                      key={b.id ?? b.letter}
+                      className="border-b border-stone-100 last:border-0 dark:border-stone-800"
+                    >
+                      <td className="whitespace-nowrap td font-mono text-xs">
+                        {b.minScore} – {b.maxScore}
+                      </td>
+                      <td className="td font-bold">{b.letter}</td>
+                      <td className="td">{b.gradePoint.toFixed(1)}</td>
+                      <td className="td text-stone-500 dark:text-stone-400">{b.remark}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ))
       )}
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} wide title="Edit Grading Scale">
+      <Modal open={!!editing} onClose={() => setEditing(null)} wide title="Edit grading scale">
         <div className="mb-4">
-          <label className="label">Scale name</label>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="label" htmlFor="administration-f11">
+            Scale name
+          </label>
+          <input
+            id="administration-f11"
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </div>
         <div className="space-y-2">
           {bands.map((b, i) => (
@@ -898,7 +946,7 @@ function GradeScalesTab() {
                   setBands(n);
                 }}
               />
-              <span className="text-slate-400">–</span>
+              <span className="text-stone-500 dark:text-stone-400">–</span>
               <input
                 className="input w-20"
                 type="number"
@@ -940,7 +988,7 @@ function GradeScalesTab() {
                 }}
               />
               <button
-                className="btn-ghost px-2 text-rose-500"
+                className="btn-ghost px-2 text-rose-600 dark:text-rose-400"
                 onClick={() => setBands(bands.filter((_, x) => x !== i))}
               >
                 <Icon name="x" size={13} />
@@ -1048,7 +1096,7 @@ function AcademicYearsTab() {
             setFormOpen(true);
           }}
         >
-          + New Academic Year
+          + New academic year
         </button>
       </div>
       {loading ? (
@@ -1058,15 +1106,15 @@ function AcademicYearsTab() {
       ) : (
         (data?.data ?? []).map((y) => (
           <div key={y.id} className="card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
               <div className="flex items-center gap-3">
                 <span className="font-semibold">{y.name}</span>
                 {y.isActive && (
-                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <Badge className="bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400">
                     Active
                   </Badge>
                 )}
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-stone-500 dark:text-stone-400">
                   {fmtDate(y.startDate)} – {fmtDate(y.endDate)}
                 </span>
               </div>
@@ -1084,21 +1132,21 @@ function AcademicYearsTab() {
                 <div
                   key={s.id}
                   className={cx(
-                    'rounded-xl border p-4',
+                    'rounded-lg border p-4',
                     s.isCurrent
-                      ? 'border-indigo-400 bg-indigo-50 dark:border-indigo-500/50 dark:bg-indigo-500/10'
-                      : 'border-slate-200 dark:border-slate-700',
+                      ? 'border-brand-400 bg-brand-50 dark:border-brand-500/50 dark:bg-brand-500/10'
+                      : 'border-stone-200 dark:border-stone-700',
                   )}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-medium">{s.name}</span>
                     {s.isCurrent ? (
-                      <Badge className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                      <Badge className="bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
                         Current
                       </Badge>
                     ) : (
                       <button
-                        className="text-xs text-indigo-500 hover:underline"
+                        className="text-xs text-brand-700 dark:text-brand-300 hover:underline"
                         onClick={() =>
                           setConfirm({
                             semesterId: s.id,
@@ -1110,7 +1158,7 @@ function AcademicYearsTab() {
                       </button>
                     )}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
+                  <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                     {fmtDate(s.startDate)} – {fmtDate(s.endDate)}
                   </div>
                 </div>
@@ -1120,11 +1168,14 @@ function AcademicYearsTab() {
         ))
       )}
 
-      <Modal open={formOpen} onClose={() => setFormOpen(false)} title="New Academic Year">
+      <Modal open={formOpen} onClose={() => setFormOpen(false)} title="New academic year">
         <div className="space-y-4">
           <div>
-            <label className="label">Name</label>
+            <label className="label" htmlFor="administration-f12">
+              Name
+            </label>
             <input
+              id="administration-f12"
               className="input"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -1133,8 +1184,11 @@ function AcademicYearsTab() {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="label">Start date</label>
+              <label className="label" htmlFor="administration-f13">
+                Start date
+              </label>
               <input
+                id="administration-f13"
                 className="input"
                 type="date"
                 value={form.startDate}
@@ -1142,8 +1196,11 @@ function AcademicYearsTab() {
               />
             </div>
             <div>
-              <label className="label">End date</label>
+              <label className="label" htmlFor="administration-f14">
+                End date
+              </label>
               <input
+                id="administration-f14"
                 className="input"
                 type="date"
                 value={form.endDate}
@@ -1152,8 +1209,11 @@ function AcademicYearsTab() {
             </div>
           </div>
           <div>
-            <label className="label">Terms / semesters</label>
+            <label className="label" htmlFor="administration-f15">
+              Terms / semesters
+            </label>
             <select
+              id="administration-f15"
               className="input"
               value={form.terms}
               onChange={(e) => setForm({ ...form, terms: Number(e.target.value) })}
@@ -1235,7 +1295,7 @@ function SchoolTab() {
       const body = new FormData();
       body.append('file', file);
       await api.post('/school/badge', body);
-      toast('success', 'Badge updated — it now appears on all report cards');
+      toast('success', 'Badge updated. It now appears on all report cards');
       if (badgeInputRef.current) badgeInputRef.current.value = '';
       setFile(null);
       setPreview((p) => {
@@ -1279,30 +1339,39 @@ function SchoolTab() {
     <>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card p-5">
-          <h3 className="mb-1 font-semibold">School Identity</h3>
-          <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+          <h3 className="mb-1 font-semibold">School identity</h3>
+          <p className="mb-4 text-sm text-stone-500 dark:text-stone-400">
             Shown on report cards, transcripts, the login page and the sidebar.
           </p>
           <div className="space-y-4">
             <div>
-              <label className="label">School name</label>
+              <label className="label" htmlFor="administration-f16">
+                School name
+              </label>
               <input
+                id="administration-f16"
                 className="input"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
             </div>
             <div>
-              <label className="label">Motto</label>
+              <label className="label" htmlFor="administration-f17">
+                Motto
+              </label>
               <input
+                id="administration-f17"
                 className="input"
                 value={form.motto}
                 onChange={(e) => setForm({ ...form, motto: e.target.value })}
               />
             </div>
             <div>
-              <label className="label">Admission number prefix</label>
+              <label className="label" htmlFor="administration-f18">
+                Admission number prefix
+              </label>
               <input
+                id="administration-f18"
                 className="input w-32 font-mono uppercase"
                 maxLength={6}
                 value={form.studentIdPrefix}
@@ -1310,7 +1379,7 @@ function SchoolTab() {
                   setForm({ ...form, studentIdPrefix: e.target.value.toUpperCase() })
                 }
               />
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
                 New students get{' '}
                 <span className="font-mono">{form.studentIdPrefix || 'SGS'}-2026-0001</span>, new
                 teachers <span className="font-mono">{form.studentIdPrefix || 'SGS'}-STF-001</span>.
@@ -1321,18 +1390,18 @@ function SchoolTab() {
               onClick={() => void saveSettings()}
               disabled={busy || !form.name.trim()}
             >
-              {busy ? 'Saving…' : 'Save Settings'}
+              {busy ? 'Saving…' : 'Save settings'}
             </button>
           </div>
         </div>
 
         <div className="card p-5">
-          <h3 className="mb-1 font-semibold">School Badge / Crest</h3>
-          <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+          <h3 className="mb-1 font-semibold">School badge or crest</h3>
+          <p className="mb-4 text-sm text-stone-500 dark:text-stone-400">
             Stamped in the header of every report card and transcript PDF.
           </p>
           <div className="flex items-start gap-4">
-            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-700">
+            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-white p-2 dark:border-stone-700">
               {preview ? (
                 <img
                   src={preview}
@@ -1346,7 +1415,7 @@ function SchoolTab() {
                   className="h-full w-full object-contain"
                 />
               ) : (
-                <Icon name="home" size={30} className="text-slate-300 dark:text-slate-600" />
+                <Icon name="home" size={30} className="text-stone-300 dark:text-stone-600" />
               )}
             </div>
             <div className="flex-1 space-y-3">
@@ -1376,26 +1445,28 @@ function SchoolTab() {
               >
                 Choose image…
               </button>
-              <p className="truncate text-xs text-slate-400">{file ? file.name : 'No file selected'}</p>
+              <p className="truncate text-xs text-stone-500 dark:text-stone-400">
+                {file ? file.name : 'No file selected'}
+              </p>
               <button
                 className="btn-primary w-full"
                 onClick={() => void uploadBadge()}
                 disabled={busy || !file}
               >
-                {busy ? 'Uploading…' : 'Upload Badge'}
+                {busy ? 'Uploading…' : 'Upload badge'}
               </button>
               {data.hasBadge && (
                 <button
-                  className="btn-secondary w-full text-rose-500"
+                  className="btn-secondary w-full text-rose-600 dark:text-rose-400"
                   onClick={() => setConfirmRemoveBadge(true)}
                   disabled={busy}
                 >
-                  Remove Badge
+                  Remove badge
                 </button>
               )}
             </div>
           </div>
-          <p className="mt-4 text-xs text-slate-400">
+          <p className="mt-4 text-xs text-stone-500 dark:text-stone-400">
             PNG with transparency recommended. Images are auto-resized to fit 512×512 and stored in
             the database.
           </p>
@@ -1408,7 +1479,7 @@ function SchoolTab() {
         busy={busy}
         title="Remove school badge"
         message="Remove the school badge/crest? It will no longer appear on the login page, sidebar, or report cards until a new one is uploaded."
-        confirmText="Remove Badge"
+        confirmText="Remove badge"
         onConfirm={() => void removeBadge()}
         onCancel={() => setConfirmRemoveBadge(false)}
       />
@@ -1438,20 +1509,28 @@ export default function Administration() {
         subtitle="System configuration: users, academics, grading scales and data."
         actions={
           <button className="btn-secondary" onClick={() => void downloadBackup()}>
-            <Icon name="download" size={15} /> Download Backup (JSON)
+            <Icon name="download" size={15} /> Download backup (JSON)
           </button>
         }
       />
-      <div className="mb-5 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+      <div className="no-scrollbar mb-5 flex gap-1 overflow-x-auto rounded-lg border border-stone-200 bg-white p-1 dark:border-stone-800 dark:bg-stone-900">
         {TABS.map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            aria-pressed={tab === t}
+            onClick={(e) => {
+              setTab(t);
+              e.currentTarget.scrollIntoView({
+                block: 'nearest',
+                inline: 'center',
+                behavior: 'smooth',
+              });
+            }}
             className={cx(
-              'rounded-lg px-4 py-2 text-sm font-medium transition',
+              'shrink-0 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11',
               tab === t
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800',
+                ? 'bg-brand-600 text-white'
+                : 'text-stone-500 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800',
             )}
           >
             {t}
@@ -1462,8 +1541,8 @@ export default function Administration() {
       {tab === 'Users' && <UsersTab />}
       {tab === 'Subjects' && <SubjectsTab />}
       {tab === 'Classes' && <ClassesTab />}
-      {tab === 'Grade Scales' && <GradeScalesTab />}
-      {tab === 'Academic Years' && <AcademicYearsTab />}
+      {tab === 'Grade scales' && <GradeScalesTab />}
+      {tab === 'Academic years' && <AcademicYearsTab />}
     </div>
   );
 }

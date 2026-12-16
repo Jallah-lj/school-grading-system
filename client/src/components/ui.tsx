@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import { cx } from '../lib/utils';
 
@@ -18,53 +18,40 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
       <div className="min-w-0">
-        <h1 className="font-display text-[1.5rem] font-semibold leading-tight tracking-tight text-stone-900 dark:text-white sm:text-[1.75rem]">
+        <h1 className="font-display text-2xl font-semibold leading-tight tracking-tight text-stone-900 dark:text-white sm:text-[1.75rem]">
           {title}
         </h1>
-        {subtitle && <p className="mt-1.5 text-sm text-stone-500 dark:text-stone-400">{subtitle}</p>}
+        {subtitle && (
+          <p className="mt-1.5 text-sm text-stone-500 dark:text-stone-400">{subtitle}</p>
+        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
-export function StatCard({
-  label,
-  value,
-  icon,
-  hint,
-  tone = 'brand',
-}: {
-  label: string;
-  value: ReactNode;
-  icon: ReactNode;
-  hint?: string;
-  tone?: 'brand' | 'emerald' | 'amber' | 'rose' | 'moss';
-}) {
-  const tones: Record<string, string> = {
-    brand: 'bg-brand-700/10 text-brand-800 dark:bg-brand-400/10 dark:text-brand-300',
-    emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
-    amber: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
-    rose: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400',
-    moss: 'bg-moss-100 text-moss-700 dark:bg-moss-500/15 dark:text-moss-400',
-  };
+/** A ruled strip of key figures. Wrap `Stat` children; they share one panel. */
+export function StatStrip({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
   return (
-    <div className="card flex items-center gap-4 p-4 sm:p-5">
-      <div
-        className={cx(
-          'flex h-11 w-11 shrink-0 items-center justify-center rounded-md',
-          tones[tone],
-        )}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-sm text-stone-500 dark:text-stone-400">{label}</div>
-        <div className="truncate text-xl font-semibold text-stone-900 dark:text-white sm:text-2xl">
-          {value}
-        </div>
-        {hint && <div className="text-xs text-stone-400">{hint}</div>}
-      </div>
+    <dl
+      className={cx(
+        'card grid grid-cols-2 gap-px overflow-hidden bg-stone-200 dark:bg-stone-800',
+        cols === 3 ? 'sm:grid-cols-3 [&>*:first-child]:max-sm:col-span-2' : 'lg:grid-cols-4',
+      )}
+    >
+      {children}
+    </dl>
+  );
+}
+
+export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="stat-card flex min-w-0 flex-col bg-white px-4 py-4 dark:bg-stone-900 sm:px-5">
+      <dt className="text-sm text-stone-600 dark:text-stone-400">{label}</dt>
+      <dd className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-stone-900 dark:text-white">
+        {value}
+      </dd>
+      {hint && <dd className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">{hint}</dd>}
     </div>
   );
 }
@@ -77,18 +64,23 @@ export function EmptyState({
   title,
   hint,
   icon = 'archive',
+  action,
 }: {
   title: string;
   hint?: string;
   icon?: IconName;
+  action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-md bg-stone-100 text-stone-400 dark:bg-stone-800">
-        <Icon name={icon} size={22} />
-      </div>
-      <div className="font-medium text-stone-700 dark:text-stone-200">{title}</div>
-      {hint && <div className="max-w-sm text-sm text-stone-400">{hint}</div>}
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-12 text-center">
+      <Icon name={icon} size={24} className="mb-1 text-stone-400 dark:text-stone-500" />
+      <div className="font-semibold text-stone-800 dark:text-stone-200">{title}</div>
+      {hint && (
+        <div className="max-w-sm text-pretty text-sm text-stone-600 dark:text-stone-400">
+          {hint}
+        </div>
+      )}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
@@ -120,10 +112,38 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    // Keep an autoFocus field if there is one; otherwise move focus into the dialog.
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key !== 'Tab' || !dialog) return;
+      // Keep Tab inside the dialog while it is open.
+      const items = [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
+        ),
+      ].filter((el) => el.offsetParent !== null);
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === dialog)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -131,25 +151,28 @@ export function Modal({
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
+      opener?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-brand-950/50" onClick={onClose} />
+      <div className="pop-backdrop absolute inset-0 bg-brand-950/60" onClick={onClose} />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         className={cx(
-          'card relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl p-0 sm:rounded-lg',
+          'card pop-panel relative flex focus:outline-hidden max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-lg shadow-xl shadow-brand-950/20 p-0 sm:rounded-lg',
           wide ? 'sm:max-w-3xl' : 'sm:max-w-lg',
         )}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-stone-200 px-4 py-3 dark:border-stone-800 sm:px-6">
           <h2
-            id="modal-title"
+            id={titleId}
             className="font-display text-lg font-semibold text-stone-900 dark:text-white"
           >
             {title}
@@ -158,28 +181,9 @@ export function Modal({
             <Icon name="x" size={16} />
           </button>
         </div>
-        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-export function RoleCard({
-  role,
-  description,
-}: {
-  role: 'parent' | 'student' | 'teacher';
-  description: string;
-}) {
-  const labels = { parent: 'Parent', student: 'Student', teacher: 'Teacher' };
-  return (
-    <div className="flex items-start gap-3 rounded-md border border-white/10 bg-white/5 p-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-amber-300/15 text-amber-300">
-        <Icon name={role} size={20} />
-      </div>
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-white">{labels[role]}</div>
-        <p className="mt-0.5 text-xs leading-snug text-brand-100/75">{description}</p>
+        <div className="overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-6">
+          {children}
+        </div>
       </div>
     </div>
   );

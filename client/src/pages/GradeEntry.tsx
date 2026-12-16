@@ -5,22 +5,70 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { MarksImportModal } from '../components/MarksImportModal';
 import { useToast } from '../components/toast';
-import { Badge, EmptyState, Modal, PageHeader, Spinner, TableSkeleton } from '../components/ui';
+import { EmptyState, Modal, PageHeader, Spinner, TableSkeleton } from '../components/ui';
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { gradeDraftKey, getOfflineDraft, removeOfflineDraft, saveOfflineDraft } from '../lib/offlineDrafts';
+import {
+  gradeDraftKey,
+  getOfflineDraft,
+  removeOfflineDraft,
+  saveOfflineDraft,
+} from '../lib/offlineDrafts';
 import { useQuery } from '../lib/useQuery';
-import { downloadBlob, statusBadgeClass } from '../lib/utils';
+import { cx, downloadBlob } from '../lib/utils';
 
 import type {
   ClipboardEvent as ReactClipboardEvent,
   KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 
-import type { AcademicYear, ClassRoom, GradeGrid, Subject, TeacherRow } from '../lib/types';
+import type {
+  AcademicYear,
+  ClassRoom,
+  GradeGrid,
+  GradeStatus,
+  Subject,
+  TeacherRow,
+} from '../lib/types';
 
 // cell value: string so the input can be temporarily empty / partial
 type CellMap = Record<string, Record<string, string>>;
+
+const STAGES: { status: GradeStatus; label: string }[] = [
+  { status: 'DRAFT', label: 'Draft' },
+  { status: 'SUBMITTED', label: 'Submitted' },
+  { status: 'APPROVED', label: 'Approved' },
+  { status: 'PUBLISHED', label: 'Published' },
+];
+
+/** Where this marks sheet is on its way to families. */
+function SheetStage({ status }: { status: GradeStatus }) {
+  const at = Math.max(
+    0,
+    STAGES.findIndex((s) => s.status === status),
+  );
+  return (
+    <ol className="grid grid-cols-4 gap-1.5 sm:w-96" aria-label="Marks sheet status">
+      {STAGES.map((s, i) => (
+        <li
+          key={s.status}
+          aria-current={i === at ? 'step' : undefined}
+          className={cx(
+            'border-t-4 pt-1.5 text-xs sm:text-sm',
+            i <= at
+              ? 'border-brand-700 dark:border-brand-400'
+              : 'border-stone-300 dark:border-stone-700',
+            i === at
+              ? 'font-semibold text-stone-900 dark:text-white'
+              : 'text-stone-600 dark:text-stone-400',
+          )}
+        >
+          {s.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default function GradeEntry() {
   const toast = useToast();
@@ -42,9 +90,9 @@ export default function GradeEntry() {
   );
   const [fillValue, setFillValue] = useState('');
   const [fillEmptyOnly, setFillEmptyOnly] = useState(true);
-  const [saveState, setSaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'queued' | 'error'>(
-    'idle',
-  );
+  const [saveState, setSaveState] = useState<
+    'idle' | 'dirty' | 'saving' | 'saved' | 'queued' | 'error'
+  >('idle');
   const cellRefs = useRef<Record<string, Record<string, HTMLInputElement | null>>>({});
   const editVersionRef = useRef(0);
   const lastFailedVersionRef = useRef<number | null>(null);
@@ -130,7 +178,8 @@ export default function GradeEntry() {
       for (const entry of offline.payload.entries) {
         if (next[entry.studentId]) {
           for (const [componentId, score] of Object.entries(entry.scores)) {
-            if (componentId in next[entry.studentId]) next[entry.studentId][componentId] = score === null ? '' : String(score);
+            if (componentId in next[entry.studentId])
+              next[entry.studentId][componentId] = score === null ? '' : String(score);
           }
         }
       }
@@ -209,15 +258,13 @@ export default function GradeEntry() {
       toast('error', `Value must be between 0 and ${fillComp.maxScore}`);
       return;
     }
-    let count = 0;
+    const targets = grid.students.filter(
+      (s) => !fillEmptyOnly || (cells[s.id]?.[fillComp.id] ?? '') === '',
+    );
+    const count = targets.length;
     setCells((prev) => {
       const next: CellMap = { ...prev };
-      for (const s of grid.students) {
-        const current = next[s.id]?.[fillComp.id] ?? '';
-        if (fillEmptyOnly && current !== '') continue;
-        next[s.id] = { ...next[s.id], [fillComp.id]: fillValue };
-        count += 1;
-      }
+      for (const s of targets) next[s.id] = { ...next[s.id], [fillComp.id]: fillValue };
       return next;
     });
     editVersionRef.current += 1;
@@ -244,6 +291,27 @@ export default function GradeEntry() {
     return ((earned / totalWeight) * 100).toFixed(1);
   };
 
+  const isOverMax = (value: string | undefined, maxScore: number) =>
+    value !== undefined && value !== '' && Number(value) > maxScore;
+
+  const progress = useMemo(() => {
+    let filled = 0;
+    let overMax = 0;
+    for (const s of grid?.students ?? []) {
+      for (const c of grid?.components ?? []) {
+        const v = cells[s.id]?.[c.id] ?? '';
+        if (v !== '') filled += 1;
+        if (isOverMax(v, c.maxScore)) overMax += 1;
+      }
+    }
+    const total = (grid?.students.length ?? 0) * (grid?.components.length ?? 0);
+    return { filled, total, missing: total - filled, overMax };
+  }, [grid, cells]);
+
+  /** How many components a student has marks for, so a part-filled total is not read as a fail. */
+  const enteredFor = (studentId: string) =>
+    (grid?.components ?? []).filter((c) => (cells[studentId]?.[c.id] ?? '') !== '').length;
+
   const save = async (silent = false): Promise<boolean> => {
     if (!grid || saveInFlightRef.current) return false;
     const savingVersion = editVersionRef.current;
@@ -256,10 +324,14 @@ export default function GradeEntry() {
       entries: grid.students.map((s) => ({
         studentId: s.id,
         scores: Object.fromEntries(
-          grid.components.map((c) => {
-            const v = cells[s.id]?.[c.id] ?? '';
-            return [c.id, v === '' ? null : Number(v)];
-          }),
+          // A mark above the maximum is left out, so one typo does not block the
+          // whole sheet from saving. The cell stays flagged until it is corrected.
+          grid.components
+            .filter((c) => !isOverMax(cells[s.id]?.[c.id], c.maxScore))
+            .map((c) => {
+              const v = cells[s.id]?.[c.id] ?? '';
+              return [c.id, v === '' ? null : Number(v)];
+            }),
         ),
       })),
     };
@@ -330,7 +402,8 @@ export default function GradeEntry() {
   // Retry the locally queued draft as soon as the browser regains a connection.
   useEffect(() => {
     const sync = () => {
-      if (dirty && editable && ready) void save(true).then((ok) => setSaveState(ok ? 'saved' : 'queued'));
+      if (dirty && editable && ready)
+        void save(true).then((ok) => setSaveState(ok ? 'saved' : 'queued'));
     };
     window.addEventListener('online', sync);
     return () => window.removeEventListener('online', sync);
@@ -365,7 +438,7 @@ export default function GradeEntry() {
         toast('success', `${data.submitted} marks submitted for approval`);
       } else if (confirm === 'approve') {
         const { data } = await api.post('/grades/approve', { classId, subjectId, semesterId });
-        toast('success', `Approved — computed results for ${data.resultsComputed} students`);
+        toast('success', `Approved. Computed results for ${data.resultsComputed} students`);
       } else if (confirm === 'publish') {
         const { data } = await api.post('/grades/publish', { classId, subjectId, semesterId });
         toast('success', `Published. ${data.notified} students & parents notified.`);
@@ -402,8 +475,8 @@ export default function GradeEntry() {
   return (
     <div>
       <PageHeader
-        title="Grade Entry"
-        subtitle="Enter marks for each assessment component. Totals, grades and GPA are calculated automatically."
+        title="Grade entry"
+        subtitle="Type the marks. Totals, grades and GPA are worked out for you."
         actions={
           <>
             {ready && (
@@ -417,8 +490,11 @@ export default function GradeEntry() {
 
       <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-3">
         <div>
-          <label className="label">Term</label>
+          <label className="label" htmlFor="gradeentry-f1">
+            Term
+          </label>
           <select
+            id="gradeentry-f1"
             className="input"
             value={semesterId}
             onChange={(e) => setSemesterId(e.target.value)}
@@ -433,8 +509,15 @@ export default function GradeEntry() {
           </select>
         </div>
         <div>
-          <label className="label">Class</label>
-          <select className="input" value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <label className="label" htmlFor="gradeentry-f2">
+            Class
+          </label>
+          <select
+            id="gradeentry-f2"
+            className="input"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+          >
             <option value="">Select class…</option>
             {allowedClasses.map((c) => (
               <option key={c.id} value={c.id}>
@@ -444,8 +527,11 @@ export default function GradeEntry() {
           </select>
         </div>
         <div>
-          <label className="label">Subject</label>
+          <label className="label" htmlFor="gradeentry-f3">
+            Subject
+          </label>
           <select
+            id="gradeentry-f3"
             className="input"
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value)}
@@ -453,7 +539,7 @@ export default function GradeEntry() {
             <option value="">Select subject…</option>
             {allowedSubjects.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.code} — {s.name}
+                {s.code} · {s.name}
               </option>
             ))}
           </select>
@@ -461,188 +547,274 @@ export default function GradeEntry() {
       </div>
 
       {!ready ? (
-        <EmptyState
-          title="Choose a term, class and subject"
-          hint="Teachers only see the classes and subjects they are assigned to."
-        />
+        <div className="card">
+          <EmptyState
+            title="Choose a term, class and subject"
+            hint="Teachers only see the classes and subjects they are assigned to."
+            icon="edit"
+          />
+        </div>
       ) : loading ? (
-        <TableSkeleton rows={8} cols={7} />
+        <div className="card">
+          <TableSkeleton rows={8} cols={7} />
+        </div>
       ) : error ? (
-        <EmptyState title="Could not load the grid" hint={error} />
+        <div className="card">
+          <EmptyState
+            title="We couldn't load this marks sheet"
+            hint={error}
+            icon="warning"
+            action={
+              <button className="btn-secondary" onClick={() => void refetch()}>
+                Try again
+              </button>
+            }
+          />
+        </div>
       ) : !grid ? null : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge className={statusBadgeClass(status)}>Status: {status}</Badge>
-            {!editable && status !== 'EMPTY' && (
-              <span className="text-xs text-slate-400">
-                {status === 'APPROVED'
-                  ? 'Marks approved — only an administrator can edit.'
-                  : 'Marks published — locked.'}
-              </span>
-            )}
-            <div className="ml-auto flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <SheetStage status={status} />
+            <div className="flex flex-wrap gap-2">
               <button
                 className="btn-secondary"
                 onClick={() => void downloadMarksTemplate()}
                 disabled={grid.students.length === 0}
-                title="Download an Excel sheet pre-filled with this roster — fill it offline and import it back"
+                title="Download an Excel sheet with this class list. Fill it offline, then import it."
               >
-                <Icon name="grid" size={15} /> Excel Template
+                <Icon name="download" size={16} /> Excel template
               </button>
               <button
                 className="btn-secondary"
                 onClick={() => setImportOpen(true)}
                 disabled={!editable || grid.students.length === 0}
-                title="Import marks from an Excel/CSV file into this grid"
+                title="Import marks from an Excel or CSV file"
               >
-                <Icon name="upload" size={15} /> Import Marks
+                <Icon name="upload" size={16} /> Import marks
               </button>
-              <button
-                className="btn-secondary"
-                onClick={() => void manualSave()}
-                disabled={!editable || saving || grid.students.length === 0}
-              >
-                {saving ? (
-                  'Saving…'
-                ) : (
-                  <>
-                    <Icon name="save" size={15} /> Save Draft
-                  </>
-                )}
-              </button>
-              {(status === 'DRAFT' || status === 'SUBMITTED') && !hasRole('ADMIN') && (
-                <button
-                  className="btn-primary"
-                  onClick={() => setConfirm('submit')}
-                  disabled={grid.students.length === 0}
-                >
-                  <Icon name="send" size={15} /> Submit for Approval
-                </button>
-              )}
-              {hasRole('ADMIN') && status === 'SUBMITTED' && (
-                <button className="btn-primary" onClick={() => setConfirm('approve')}>
-                  <Icon name="check-circle" size={15} /> Approve &amp; Compute
-                </button>
-              )}
-              {hasRole('ADMIN') && status === 'APPROVED' && (
-                <button className="btn-primary" onClick={() => setConfirm('publish')}>
-                  <Icon name="megaphone" size={15} /> Publish to Students &amp; Parents
-                </button>
-              )}
-              {hasRole('ADMIN') && (status === 'APPROVED' || status === 'PUBLISHED') && (
-                <button className="btn-secondary" onClick={() => setConfirm('unlock')}>
-                  <Icon name="unlock" size={15} /> Unlock for Correction
-                </button>
-              )}
             </div>
           </div>
+          {!editable && status !== 'EMPTY' && (
+            <p className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
+              <Icon name="lock" size={16} />
+              {status === 'APPROVED'
+                ? 'These marks are approved. Only an administrator can change them.'
+                : 'These marks are published and locked.'}
+            </p>
+          )}
 
           {grid.components.length === 0 ? (
-            <EmptyState
-              title="No assessment components configured"
-              hint="An administrator must configure this subject's components (weights summing to 100) under Administration › Subjects."
-            />
+            <div className="card">
+              <EmptyState
+                title="This subject has no assessment components"
+                hint="An administrator can add them under Administration, Subjects. The weights must add up to 100."
+              />
+            </div>
           ) : grid.students.length === 0 ? (
-            <EmptyState title="No students enrolled" hint="Assign students to this class first." />
+            <div className="card">
+              <EmptyState
+                title="No students in this class"
+                hint="Assign students to the class first."
+                icon="users"
+              />
+            </div>
           ) : (
-            <div className="card overflow-x-auto">
-              <table className="w-full min-w-[760px]">
-                <thead className="border-b border-slate-200 dark:border-slate-800">
-                  <tr>
-                    <th className="th sticky left-0 bg-white dark:bg-slate-900">Student</th>
-                    {grid.components.map((c) => (
-                      <th key={c.id} className="th text-center">
-                        {c.name}
-                        <div className="font-normal normal-case text-slate-400">
-                          {c.weight}% · /{c.maxScore}
-                        </div>
-                        {editable && (
-                          <button
-                            className="mt-0.5 rounded px-1 text-[11px] font-medium normal-case text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10"
-                            title={`Give everyone the same ${c.name} mark`}
-                            onClick={() => {
-                              setFillComp(c);
-                              setFillValue('');
-                              setFillEmptyOnly(true);
-                            }}
-                          >
-                            <Icon name="zap" size={11} /> fill
-                          </button>
-                        )}
+            <div className="card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[740px]">
+                  <thead>
+                    <tr>
+                      <th className="th sticky left-0 z-10 w-32 min-w-32 border-r border-stone-200 bg-stone-50 align-bottom dark:border-stone-700 dark:bg-stone-800 sm:w-56">
+                        Student
                       </th>
-                    ))}
-                    <th className="th text-center">Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grid.students.map((s, si) => (
-                    <tr
-                      key={s.id}
-                      className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                    >
-                      <td className="td sticky left-0 bg-white dark:bg-slate-900">
-                        <div className="font-medium">{s.name}</div>
-                        <div className="font-mono text-xs text-slate-400">{s.admissionNumber}</div>
-                      </td>
-                      {grid.components.map((c, ci) => (
-                        <td key={c.id} className="td p-1.5 text-center">
-                          <input
-                            ref={(el) => {
-                              (cellRefs.current[s.id] ??= {})[c.id] = el;
-                            }}
-                            type="text"
-                            inputMode="decimal"
-                            className="input mx-auto w-20 px-2 py-1.5 text-center"
-                            value={cells[s.id]?.[c.id] ?? ''}
-                            disabled={!editable}
-                            onChange={(e) => setCell(s.id, c.id, e.target.value)}
-                            onKeyDown={(e) => handleCellKeyDown(e, si, ci)}
-                            onPaste={(e) => handlePaste(e, si, ci)}
-                            placeholder="—"
-                          />
-                        </td>
+                      {grid.components.map((c) => (
+                        <th key={c.id} className="th px-2 text-center align-bottom">
+                          {c.name}
+                          <div className="font-normal text-stone-600 dark:text-stone-400">
+                            {c.weight}%, max {c.maxScore}
+                          </div>
+                          {editable && (
+                            <button
+                              className="rounded px-1.5 py-1 font-medium text-brand-700 hover:bg-brand-100 hover:underline dark:text-brand-300 dark:hover:bg-brand-500/10"
+                              title={`Give everyone the same ${c.name} mark`}
+                              aria-label={`Fill ${c.name} for everyone`}
+                              onClick={() => {
+                                setFillComp(c);
+                                setFillValue('');
+                                setFillEmptyOnly(true);
+                              }}
+                            >
+                              Fill all
+                            </button>
+                          )}
+                        </th>
                       ))}
-                      <td className="td text-center">
-                        <span className="inline-flex min-w-14 justify-center rounded-lg bg-indigo-50 px-2 py-1 font-bold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-                          {preview(s.id)}
-                        </span>
-                      </td>
+                      <th className="th pr-5 text-right align-bottom">Total</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {grid.students.map((s, si) => {
+                      const entered = enteredFor(s.id);
+                      const complete = entered === grid.components.length;
+                      return (
+                        <tr
+                          key={s.id}
+                          className="group border-t border-stone-200 focus-within:bg-brand-50 dark:border-stone-800 dark:focus-within:bg-stone-800"
+                        >
+                          <th
+                            scope="row"
+                            className="td sticky left-0 z-10 border-r border-stone-200 bg-white text-left font-normal group-focus-within:bg-brand-50 dark:border-stone-700 dark:bg-stone-900 dark:group-focus-within:bg-stone-800"
+                          >
+                            <div className="font-medium text-stone-900 dark:text-white">
+                              {s.name}
+                            </div>
+                            <div className="text-xs text-stone-500 dark:text-stone-400">
+                              {s.admissionNumber}
+                            </div>
+                          </th>
+                          {grid.components.map((c, ci) => {
+                            const value = cells[s.id]?.[c.id] ?? '';
+                            const over = isOverMax(value, c.maxScore);
+                            return (
+                              <td key={c.id} className="td p-1.5 text-center align-top">
+                                <input
+                                  ref={(el) => {
+                                    (cellRefs.current[s.id] ??= {})[c.id] = el;
+                                  }}
+                                  type="text"
+                                  inputMode="decimal"
+                                  className="input mx-auto w-20 px-2 text-center tabular-nums"
+                                  value={value}
+                                  disabled={!editable}
+                                  aria-label={`${c.name} for ${s.name}, out of ${c.maxScore}`}
+                                  aria-invalid={over}
+                                  onChange={(e) => setCell(s.id, c.id, e.target.value)}
+                                  onKeyDown={(e) => handleCellKeyDown(e, si, ci)}
+                                  onPaste={(e) => handlePaste(e, si, ci)}
+                                />
+                                {over && (
+                                  <div className="mt-0.5 text-xs font-medium text-rose-700 dark:text-rose-400">
+                                    Max {c.maxScore}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+                          <td className="td whitespace-nowrap pr-5 text-right">
+                            {entered === 0 ? (
+                              <span className="text-stone-500 dark:text-stone-400">No marks</span>
+                            ) : (
+                              <>
+                                <div
+                                  className={cx(
+                                    'text-base',
+                                    complete
+                                      ? 'font-semibold text-stone-900 dark:text-white'
+                                      : 'text-stone-700 dark:text-stone-300',
+                                  )}
+                                >
+                                  {preview(s.id)}
+                                </div>
+                                {!complete && (
+                                  <div className="text-xs text-stone-500 dark:text-stone-400">
+                                    {entered} of {grid.components.length} in
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
-          {editable && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-              <span className="inline-flex flex-wrap items-center gap-x-1.5 text-slate-400">
-                <strong>Enter</strong> next student · <strong>Shift+Enter</strong> previous · paste
-                straight from Excel · <Icon name="zap" size={12} /> fill a column — it{' '}
-                <strong>auto-saves</strong>
-              </span>
-              {saveState === 'dirty' && (
-                <span className="text-amber-500">editing… auto-saving shortly</span>
-              )}
-              {saveState === 'saving' && (
-                <span className="flex items-center gap-1 text-indigo-500">
-                  <Spinner /> Auto-saving…
-                </span>
-              )}
-              {saveState === 'saved' && (
-                <span className="inline-flex items-center gap-1 text-emerald-500">
-                  <Icon name="check-circle" size={13} /> All changes saved
-                </span>
-              )}
-              {saveState === 'queued' && (
-                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                  <Icon name="warning" size={13} /> Saved on this device — syncs when you are online
-                </span>
-              )}
-              {saveState === 'error' && (
-                <span className="inline-flex items-center gap-1 text-rose-500">
-                  <Icon name="warning" size={13} /> Auto-save failed — press Save Draft
-                </span>
-              )}
+          {editable && grid.students.length > 0 && (
+            <p className="hidden text-sm text-stone-600 dark:text-stone-400 md:block">
+              Press Enter for the next student and Shift + Enter to go back. You can also paste a
+              block of cells straight from Excel.
+            </p>
+          )}
+
+          {/* Stays in reach however long the class list is. */}
+          {grid.students.length > 0 && grid.components.length > 0 && (
+            <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-10 flex items-center justify-between gap-3 rounded-lg border border-stone-300 bg-white px-4 py-3 shadow-lg shadow-brand-950/10 dark:border-stone-700 dark:bg-stone-900 lg:bottom-4">
+              <div className="text-sm">
+                <div className="font-semibold tabular-nums text-stone-900 dark:text-white">
+                  {progress.filled} of {progress.total} marks entered
+                </div>
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="text-stone-600 dark:text-stone-400"
+                >
+                  {progress.overMax > 0 ? (
+                    <span className="font-medium text-rose-700 dark:text-rose-400">
+                      {progress.overMax} {progress.overMax === 1 ? 'mark is' : 'marks are'} above
+                      the maximum and not saved
+                    </span>
+                  ) : saveState === 'dirty' ? (
+                    'Unsaved changes'
+                  ) : saveState === 'saving' ? (
+                    <span className="flex items-center gap-1.5">
+                      <Spinner className="h-4 w-4 text-brand-700 dark:text-brand-300" /> Saving
+                    </span>
+                  ) : saveState === 'saved' ? (
+                    'All changes saved'
+                  ) : saveState === 'queued' ? (
+                    <span className="text-amber-800 dark:text-amber-400">
+                      Saved on this device. It syncs when you are back online.
+                    </span>
+                  ) : saveState === 'error' ? (
+                    <span className="font-medium text-rose-700 dark:text-rose-400">
+                      Could not save. Change any mark to try again.
+                    </span>
+                  ) : editable ? (
+                    'Changes save as you type'
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                {editable && (
+                  <button
+                    className="btn-secondary max-sm:hidden"
+                    onClick={() => void manualSave()}
+                    disabled={saving}
+                  >
+                    {saving ? 'Saving…' : 'Save draft'}
+                  </button>
+                )}
+                {editable && !hasRole('ADMIN') && (
+                  <button
+                    className="btn-primary"
+                    onClick={() => setConfirm('submit')}
+                    disabled={progress.overMax > 0 || progress.filled === 0}
+                  >
+                    {status === 'SUBMITTED' ? 'Submit again' : 'Submit for approval'}
+                  </button>
+                )}
+                {hasRole('ADMIN') && (status === 'APPROVED' || status === 'PUBLISHED') && (
+                  <button className="btn-secondary" onClick={() => setConfirm('unlock')}>
+                    Unlock for correction
+                  </button>
+                )}
+                {hasRole('ADMIN') && status === 'SUBMITTED' && (
+                  <button
+                    className="btn-primary"
+                    onClick={() => setConfirm('approve')}
+                    disabled={progress.overMax > 0}
+                  >
+                    Approve and compute
+                  </button>
+                )}
+                {hasRole('ADMIN') && status === 'APPROVED' && (
+                  <button className="btn-primary" onClick={() => setConfirm('publish')}>
+                    Publish to families
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -662,8 +834,11 @@ export default function GradeEntry() {
         }
         message={
           {
-            submit:
-              'Submit all draft marks for administrative approval? You can still edit them before they are approved.',
+            submit: `${
+              progress.missing > 0
+                ? `${progress.missing} of ${progress.total} marks are still blank and will count as zero. `
+                : ''
+            }Send these marks to the administrator? You can still edit them until they are approved.`,
             approve:
               'Approve these marks? The system will automatically compute totals, letter grades, grade points, GPA and class positions.',
             publish:
@@ -673,9 +848,12 @@ export default function GradeEntry() {
           }[confirm ?? 'submit']
         }
         confirmText={
-          { submit: 'Submit', approve: 'Approve & Compute', publish: 'Publish', unlock: 'Unlock' }[
-            confirm ?? 'submit'
-          ]
+          {
+            submit: 'Submit',
+            approve: 'Approve and compute',
+            publish: 'Publish',
+            unlock: 'Unlock',
+          }[confirm ?? 'submit']
         }
         onConfirm={() => void act()}
         onCancel={() => setConfirm(null)}
@@ -687,12 +865,15 @@ export default function GradeEntry() {
         onClose={() => setFillComp(null)}
         title={`Fill column: "${fillComp?.name ?? ''}"`}
       >
-        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
+        <p className="mb-4 text-sm text-stone-600 dark:text-stone-300">
           Set <strong>{fillComp?.name}</strong> for every student in one go (max{' '}
           {fillComp?.maxScore}).
         </p>
-        <label className="label">Score for everyone</label>
+        <label className="label" htmlFor="gradeentry-f4">
+          Score for everyone
+        </label>
         <input
+          id="gradeentry-f4"
           type="text"
           inputMode="decimal"
           className="input"
@@ -706,10 +887,10 @@ export default function GradeEntry() {
             if (e.key === 'Enter') applyFill();
           }}
         />
-        <label className="mt-3 flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <label className="mt-3 flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-indigo-600"
+            className="h-4 w-4 accent-brand-600"
             checked={fillEmptyOnly}
             onChange={(e) => setFillEmptyOnly(e.target.checked)}
           />

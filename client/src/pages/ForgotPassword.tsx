@@ -49,7 +49,10 @@ export default function ForgotPassword() {
     setError(null);
     try {
       const { data } = await api.post('/auth/forgot-password', {
-        email: (document.querySelector('input[type="email"]') as HTMLInputElement)?.value?.toLowerCase().trim() ?? '',
+        email:
+          (document.querySelector('input[type="email"]') as HTMLInputElement)?.value
+            ?.toLowerCase()
+            .trim() ?? '',
       });
       if (data.code) {
         setCode(data.code);
@@ -63,21 +66,27 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-dvh dark:bg-stone-950">
       <div className="flex flex-1 flex-col items-center justify-center p-6">
         <div className="w-full max-w-md">
-          <div className="rounded-xl border border-stone-200 bg-white p-8 shadow-xl shadow-stone-900/5 dark:border-stone-800 dark:bg-stone-900 sm:p-10">
-            <a href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300">
+          <div className="card p-5 sm:p-8">
+            <a
+              href="/"
+              className="inline-flex items-center gap-2 text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+            >
               <Icon name="arrow-left" size={16} />
               Back to sign in
             </a>
 
-            <h2 className="mt-6 text-[26px] font-semibold font-display tracking-tight text-stone-900 dark:text-white">Reset your password</h2>
+            <h2 className="mt-6 text-[26px] font-semibold font-display tracking-tight text-stone-900 dark:text-white">
+              Reset your password
+            </h2>
 
             {step === 'form' && (
               <>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  Enter your email and we'll generate a verification code you can use to set a new password.
+                <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                  Enter your email and we'll generate a verification code you can use to set a new
+                  password.
                 </p>
 
                 {error && (
@@ -89,9 +98,15 @@ export default function ForgotPassword() {
 
                 <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5" noValidate>
                   <div>
-                    <label className="label" htmlFor="email">Email address</label>
+                    <label className="label" htmlFor="email">
+                      Email address
+                    </label>
                     <div className="relative">
-                      <Icon name="mail" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                      <Icon
+                        name="mail"
+                        size={16}
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-500"
+                      />
                       <input
                         id="email"
                         type="email"
@@ -102,7 +117,7 @@ export default function ForgotPassword() {
                       />
                     </div>
                     {errors.email && (
-                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                         <Icon name="x-circle" size={13} />
                         {errors.email.message}
                       </p>
@@ -128,27 +143,27 @@ export default function ForgotPassword() {
 
             {step === 'code' && code && (
               <div className="mt-6 space-y-5">
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-4 text-sm text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-300">
+                <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-4 text-sm text-brand-700 dark:border-brand-800/60 dark:bg-brand-950/30 dark:text-brand-300">
                   <div className="flex items-start gap-2.5">
                     <Icon name="key" size={16} className="mt-0.5 shrink-0" />
                     <div>
                       <p className="font-semibold">Your verification code</p>
                       <p className="mt-1">
-                        Enter this code on the next page along with your new password. The code expires in{' '}
-                        <span className="font-mono font-bold">{expiresIn}</span> seconds.
+                        Enter this code on the next page along with your new password. The code
+                        expires in <span className="font-mono font-bold">{expiresIn}</span> seconds.
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center dark:border-slate-700 dark:bg-slate-800/50">
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="rounded-lg border border-stone-200 p-5 text-center dark:border-stone-700 dark:bg-stone-800/50">
+                  <p className="text-xs font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
                     Verification Code
                   </p>
-                  <p className="mt-2 text-3xl font-mono font-bold tracking-[0.15em] text-slate-800 dark:text-slate-100 select-all">
+                  <p className="mt-2 text-3xl font-mono font-bold tracking-[0.15em] text-stone-800 dark:text-stone-100 select-all">
                     {code.split('').join(' ')}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                  <p className="mt-1 text-xs text-stone-500 dark:text-stone-500">
                     {expiresIn > 0 ? `Expires in ${expiresIn}s` : 'Expired'}
                   </p>
                 </div>
@@ -156,14 +171,21 @@ export default function ForgotPassword() {
                 <button
                   type="button"
                   className="btn-primary w-full py-2.5 text-sm font-semibold"
-                  onClick={() => navigate('/reset-password-code', { state: { email: (document.querySelector('input[type="email"]') as HTMLInputElement)?.value } })}
+                  onClick={() =>
+                    navigate('/reset-password-code', {
+                      state: {
+                        email: (document.querySelector('input[type="email"]') as HTMLInputElement)
+                          ?.value,
+                      },
+                    })
+                  }
                 >
                   Continue to reset password
                 </button>
 
                 <button
                   type="button"
-                  className="w-full py-2 text-center text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                  className="w-full py-2 text-center text-sm text-stone-500 hover:text-stone-700 dark:text-stone-400 dark:hover:text-stone-200"
                   disabled={resendDisabled}
                   onClick={handleResend}
                 >
@@ -172,7 +194,7 @@ export default function ForgotPassword() {
               </div>
             )}
           </div>
-          <p className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
+          <p className="mt-6 text-center text-xs text-stone-500 dark:text-stone-500">
             © {new Date().getFullYear()} School Grading System. All rights reserved.
           </p>
         </div>

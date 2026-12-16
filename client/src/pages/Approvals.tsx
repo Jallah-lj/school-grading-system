@@ -32,7 +32,7 @@ export default function Approvals() {
     try {
       const { classId, subjectId, semesterId } = approving;
       const { data: res } = await api.post('/grades/approve', { classId, subjectId, semesterId });
-      toast('success', `Approved — computed results for ${res.resultsComputed} students`);
+      toast('success', `Approved. Computed results for ${res.resultsComputed} students`);
       setApproving(null);
       void refetch();
     } catch (err) {
@@ -69,11 +69,11 @@ export default function Approvals() {
     <div>
       <PageHeader
         title="Approvals"
-        subtitle="Submitted marks wait here for review. Approving computes totals, grades, GPA and positions."
+        subtitle="Check each sheet, then approve it. Grades, GPA and positions are worked out for you."
         actions={
           rows.length > 0 ? (
-            <Badge className="bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400">
-              {rows.length} grid{rows.length === 1 ? '' : 's'} · {totalMarks} marks waiting
+            <Badge className="bg-gold-100 text-gold-900 dark:bg-gold-950 dark:text-gold-200">
+              {rows.length} sheet{rows.length === 1 ? '' : 's'} · {totalMarks} marks waiting
             </Badge>
           ) : undefined
         }
@@ -86,91 +86,52 @@ export default function Approvals() {
           <EmptyState title="Failed to load" hint={error} />
         ) : rows.length === 0 ? (
           <EmptyState
-            icon="smile"
+            icon="check-circle"
             title="Nothing awaiting approval"
-            hint="When teachers submit marks for review, they will appear here for one-click approval. You'll also get a notification that links straight here."
+            hint="Marks sheets appear here when teachers submit them. You'll get a notification too."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px]">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="th">Submitted</th>
-                  <th className="th">Class</th>
-                  <th className="th">Subject</th>
-                  <th className="th">Term</th>
-                  <th className="th">Teacher(s)</th>
-                  <th className="th text-center">Marks</th>
-                  <th className="th text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr
-                    key={`${r.classId}-${r.subjectId}-${r.semesterId}`}
-                    className="border-b border-slate-100 last:border-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
+          <ul className="divide-y divide-stone-200 dark:divide-stone-800">
+            {rows.map((r) => (
+              <li
+                key={`${r.classId}-${r.subjectId}-${r.semesterId}`}
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-stone-900 dark:text-white">
+                    {r.subjectName}, {r.className} {r.stream}
+                  </div>
+                  <div className="mt-0.5 text-sm text-stone-600 dark:text-stone-400">
+                    {r.semesterName} · {r.marks} marks for {r.students} students
+                  </div>
+                  <div className="text-sm text-stone-600 dark:text-stone-400">
+                    {r.teachers.length > 0 && `${r.teachers.join(', ')} · `}
+                    <span title={fmtDate(r.submittedAt)}>submitted {timeAgo(r.submittedAt)}</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to={`/grade-entry?classId=${r.classId}&subjectId=${r.subjectId}&semesterId=${r.semesterId}`}
+                    className="btn-ghost"
                   >
-                    <td className="td whitespace-nowrap">
-                      <div className="font-medium">{timeAgo(r.submittedAt)}</div>
-                      <div className="text-xs text-slate-400">{fmtDate(r.submittedAt)}</div>
-                    </td>
-                    <td className="td font-medium">
-                      {r.className} {r.stream}
-                    </td>
-                    <td className="td">
-                      <div className="font-medium">{r.subjectName}</div>
-                      <div className="text-xs text-slate-400">{r.subjectCode}</div>
-                    </td>
-                    <td className="td whitespace-nowrap">
-                      {r.semesterName}
-                      <span className="ml-1 text-xs text-slate-400">{r.academicYearName}</span>
-                    </td>
-                    <td className="td">
-                      {r.teachers.length === 0 ? (
-                        <span className="text-slate-400">—</span>
-                      ) : (
-                        r.teachers.map((t) => (
-                          <div key={t} className="text-sm">
-                            {t}
-                          </div>
-                        ))
-                      )}
-                    </td>
-                    <td className="td text-center">
-                      <Badge className="bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-                        {r.marks} · {r.students} students
-                      </Badge>
-                    </td>
-                    <td className="td">
-                      <div className="flex justify-end gap-2">
-                        <Link
-                          to={`/grade-entry?classId=${r.classId}&subjectId=${r.subjectId}&semesterId=${r.semesterId}`}
-                          className="btn-secondary px-3 py-1.5 text-xs"
-                        >
-                          <Icon name="eye" size={13} /> Review
-                        </Link>
-                        <button
-                          className="btn-ghost px-3 py-1.5 text-xs text-amber-600 dark:text-amber-400"
-                          onClick={() => {
-                            setReturning(r);
-                            setNote('');
-                          }}
-                        >
-                          <Icon name="corner-up-left" size={13} /> Return
-                        </button>
-                        <button
-                          className="btn-primary px-3 py-1.5 text-xs"
-                          onClick={() => setApproving(r)}
-                        >
-                          <Icon name="check-circle" size={13} /> Approve
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    Check marks
+                  </Link>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      setReturning(r);
+                      setNote('');
+                    }}
+                  >
+                    Return
+                  </button>
+                  <button className="btn-primary" onClick={() => setApproving(r)}>
+                    Approve
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
@@ -178,26 +139,29 @@ export default function Approvals() {
         open={!!approving}
         busy={busy}
         title="Approve marks"
-        message={`Approve ${approving?.marks} marks for ${approving?.className} ${approving?.stream} — ${approving?.subjectName} (${approving?.semesterName})? Totals, letter grades, grade points, GPA and class positions will be computed automatically.`}
+        message={`Approve ${approving?.marks} marks for ${approving?.className} ${approving?.stream}, ${approving?.subjectName} (${approving?.semesterName})? Totals, letter grades, grade points, GPA and class positions will be computed automatically.`}
         confirmText="Approve & Compute"
         onConfirm={() => void approve()}
         onCancel={() => setApproving(null)}
       />
 
       <Modal open={!!returning} onClose={() => setReturning(null)} title="Return for correction">
-        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
+        <p className="mb-4 text-sm text-stone-600 dark:text-stone-300">
           Send{' '}
           <strong>
-            {returning?.className} {returning?.stream} — {returning?.subjectName}
+            {returning?.className} {returning?.stream}, {returning?.subjectName}
           </strong>{' '}
           back to
           {returning?.teachers.length ? ` ${returning.teachers.join(', ')}` : ' the teacher'} as a
           draft. They will be notified and can edit and resubmit.
         </p>
-        <label className="label">Note to the teacher (optional)</label>
+        <label className="label" htmlFor="approvals-f1">
+          Note to the teacher (optional)
+        </label>
         <textarea
+          id="approvals-f1"
           className="input min-h-24 resize-y"
-          placeholder="e.g. Two students are missing the CAT mark — please complete and resubmit."
+          placeholder="e.g. Two students are missing the CAT mark. Please complete and resubmit."
           value={note}
           maxLength={500}
           onChange={(e) => setNote(e.target.value)}

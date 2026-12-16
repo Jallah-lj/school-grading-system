@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Chart } from '../components/Chart';
+import { Chart, CHART } from '../components/Chart';
 import { EmptyState, PageHeader, TableSkeleton } from '../components/ui';
 import { api } from '../lib/api';
 import { useQuery } from '../lib/useQuery';
@@ -79,20 +79,20 @@ export default function Analytics() {
         {
           label: 'Class average',
           data: (subjectPerf?.data ?? []).map((s) => s.average),
-          backgroundColor: '#2d5442',
-          borderRadius: 6,
+          backgroundColor: CHART.main,
+          borderRadius: 2,
         },
         {
           label: 'Highest',
           data: (subjectPerf?.data ?? []).map((s) => s.highest),
-          backgroundColor: '#34d399',
-          borderRadius: 6,
+          backgroundColor: CHART.mute,
+          borderRadius: 2,
         },
         {
           label: 'Lowest',
           data: (subjectPerf?.data ?? []).map((s) => s.lowest),
-          backgroundColor: '#f87171',
-          borderRadius: 6,
+          backgroundColor: CHART.accent,
+          borderRadius: 2,
         },
       ],
     },
@@ -111,8 +111,8 @@ export default function Analytics() {
         {
           label: 'Average GPA',
           data: (classPerf?.data ?? []).map((c) => c.averageGpa ?? 0),
-          backgroundColor: '#b8933d',
-          borderRadius: 6,
+          backgroundColor: CHART.main,
+          borderRadius: 2,
         },
       ],
     },
@@ -126,15 +126,15 @@ export default function Analytics() {
 
   return (
     <div>
-      <PageHeader
-        title="Analytics"
-        subtitle="Subject, class and school-wide performance."
-      />
+      <PageHeader title="Analytics" subtitle="Subject, class and school-wide performance." />
 
-      <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:max-w-xl">
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:max-w-xl">
         <div>
-          <label className="label">Term</label>
+          <label className="label" htmlFor="analytics-f1">
+            Term
+          </label>
           <select
+            id="analytics-f1"
             className="input"
             value={semesterId}
             onChange={(e) => setSemesterId(e.target.value)}
@@ -147,8 +147,15 @@ export default function Analytics() {
           </select>
         </div>
         <div>
-          <label className="label">Class (for subject analysis)</label>
-          <select className="input" value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <label className="label" htmlFor="analytics-f2">
+            Class (for subject analysis)
+          </label>
+          <select
+            id="analytics-f2"
+            className="input"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+          >
             {classes?.data.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} {c.stream}
@@ -160,40 +167,45 @@ export default function Analytics() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card p-5">
-          <h3 className="mb-4 font-semibold">
-            Subject Performance — {classes?.data.find((c) => c.id === classId)?.name ?? ''}
-          </h3>
+          <h2 className="card-title mb-4">
+            Subject performance, {classes?.data.find((c) => c.id === classId)?.name ?? ''}
+          </h2>
           {loadingSubjects ? (
             <TableSkeleton rows={4} cols={2} />
           ) : (subjectPerf?.data.length ?? 0) > 0 ? (
             <Chart config={subjectConfig} height={320} />
           ) : (
             <EmptyState
-              title="No published data"
-              hint="Results appear here once grades are published."
+              title="Nothing published for this term"
+              icon="bar-chart"
+              hint="Choose another term above, or publish this one first."
             />
           )}
         </div>
         <div className="card p-5">
-          <h3 className="mb-4 font-semibold">Class Comparison (Average GPA)</h3>
+          <h2 className="card-title mb-4">Average GPA by class</h2>
           {loadingClasses ? (
             <TableSkeleton rows={4} cols={2} />
           ) : classPerf?.data.some((c) => c.averageGpa !== null) ? (
             <Chart config={classConfig} height={320} />
           ) : (
-            <EmptyState title="No published data" />
+            <EmptyState
+              title="Nothing published for this term"
+              hint="Choose another term above, or publish this one first."
+              icon="bar-chart"
+            />
           )}
         </div>
       </div>
 
       {(subjectPerf?.data.length ?? 0) > 0 && (
         <div className="card mt-4 overflow-hidden">
-          <h3 className="border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-            Subject Breakdown
+          <h3 className="border-b border-stone-200 px-5 py-3.5 font-semibold dark:border-stone-800">
+            Subject breakdown
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
+              <thead className="border-b border-stone-200 dark:border-stone-800">
                 <tr>
                   <th className="th">Subject</th>
                   <th className="th text-right">Average</th>
@@ -206,15 +218,15 @@ export default function Analytics() {
                 {subjectPerf!.data.map((s) => (
                   <tr
                     key={s.subjectId}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                    className="border-b border-stone-100 last:border-0 dark:border-stone-800"
                   >
                     <td className="td">
                       <span className="font-medium">{s.name}</span>{' '}
-                      <span className="text-xs text-slate-400">{s.code}</span>
+                      <span className="text-xs text-stone-500 dark:text-stone-400">{s.code}</span>
                     </td>
                     <td className="td text-right font-semibold">{s.average}%</td>
-                    <td className="td text-right text-emerald-500">{s.highest}%</td>
-                    <td className="td text-right text-rose-500">{s.lowest}%</td>
+                    <td className="td text-right">{s.highest}%</td>
+                    <td className="td text-right">{s.lowest}%</td>
                     <td className="td text-right">{s.entries}</td>
                   </tr>
                 ))}

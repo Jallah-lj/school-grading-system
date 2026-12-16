@@ -27,7 +27,7 @@ export default function VerifyReportCard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center gap-3 text-slate-500">
+      <div className="flex min-h-screen items-center justify-center gap-3 text-stone-500 dark:text-stone-400">
         <Spinner /> Verifying report card…
       </div>
     );
@@ -36,9 +36,9 @@ export default function VerifyReportCard() {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="card max-w-md p-8 text-center">
-          <Icon name="x-circle" size={44} className="text-rose-500" />
+          <Icon name="x-circle" size={44} className="text-rose-600 dark:text-rose-400" />
           <h1 className="mt-2 text-lg font-bold">Verification failed</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
             {error ?? 'This report card could not be verified.'}
           </p>
         </div>
@@ -60,7 +60,7 @@ export default function VerifyReportCard() {
     { label: 'Term GPA', value: data.gpa ? data.gpa.gpa.toFixed(2) : '—' },
     { label: 'Average', value: data.gpa ? `${data.gpa.average.toFixed(1)}%` : '—' },
     {
-      label: 'Class Position',
+      label: 'Class position',
       value: data.gpa?.position
         ? `${ordinal(data.gpa.position)} of ${data.gpa.classSize ?? '—'}`
         : '—',
@@ -68,9 +68,9 @@ export default function VerifyReportCard() {
   ];
 
   return (
-    <div className="verify-report-page min-h-screen bg-slate-100 py-8 dark:bg-slate-950">
+    <div className="verify-report-page min-h-screen bg-stone-100 py-8 dark:bg-stone-950">
       <div className="no-print mx-auto mb-4 flex max-w-3xl flex-col gap-2 px-4 sm:flex-row sm:items-center sm:justify-between">
-        <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+        <Badge className="bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400">
           <Icon name="shield-check" size={13} /> Verified authentic
         </Badge>
         <button className="btn-primary" onClick={() => window.print()}>
@@ -79,7 +79,7 @@ export default function VerifyReportCard() {
       </div>
 
       {/* White paper document — stays light in dark mode for printing */}
-      <div className="verify-paper print-area mx-auto max-w-3xl overflow-hidden bg-white text-slate-900 shadow-lg">
+      <div className="verify-paper print-area mx-auto max-w-3xl overflow-hidden bg-white text-stone-900 shadow-lg">
         {/* Top band: navy with a thin gold rule */}
         <div className="h-2.5" style={{ backgroundColor: FOREST }} />
         <div className="h-0.5" style={{ backgroundColor: GOLD }} />
@@ -119,7 +119,7 @@ export default function VerifyReportCard() {
             OFFICIAL STUDENT REPORT CARD
           </p>
           <p className="font-doc mt-1.5 text-sm italic" style={{ color: MUTED }}>
-            {data.semester.name} &nbsp;·&nbsp; Academic Year {data.semester.academicYear}
+            {data.semester.name} &nbsp;·&nbsp; Academic year {data.semester.academicYear}
           </p>
         </header>
 
@@ -137,7 +137,10 @@ export default function VerifyReportCard() {
                 >
                   {label}
                 </div>
-                <div className="font-doc mt-0.5 text-[15px] font-bold break-words" style={{ color: '#232a33' }}>
+                <div
+                  className="font-doc mt-0.5 text-[15px] font-bold break-words"
+                  style={{ color: '#232a33' }}
+                >
                   {value}
                 </div>
               </div>
@@ -168,7 +171,10 @@ export default function VerifyReportCard() {
 
         {/* Ruled results table */}
         <div className="px-4 pt-5 sm:px-8">
-          <div className="font-doc text-[11px] font-bold tracking-[0.22em]" style={{ color: FOREST }}>
+          <div
+            className="font-doc text-[11px] font-bold tracking-[0.22em]"
+            style={{ color: FOREST }}
+          >
             SUBJECT PERFORMANCE
           </div>
           <div className="mb-2 mt-1 h-[2px] w-10" style={{ backgroundColor: GOLD }} />
@@ -181,8 +187,10 @@ export default function VerifyReportCard() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-doc text-[13px] font-bold text-slate-900">{r.name}</div>
-                    <div className="font-doc text-[11px] text-slate-500">{r.code}</div>
+                    <div className="font-doc text-[13px] font-bold text-stone-900">{r.name}</div>
+                    <div className="font-doc text-[11px] text-stone-500 dark:text-stone-400">
+                      {r.code}
+                    </div>
                   </div>
                   <div className="font-doc text-[14px] font-bold" style={{ color: FOREST }}>
                     {r.letterGrade}
@@ -238,7 +246,9 @@ export default function VerifyReportCard() {
                     }}
                   >
                     <td className="font-doc px-3 py-1.5 text-[13px] font-bold">{r.code}</td>
-                    <td className="font-doc px-3 py-1.5 text-[13px] font-bold break-words">{r.name}</td>
+                    <td className="font-doc px-3 py-1.5 text-[13px] font-bold break-words">
+                      {r.name}
+                    </td>
                     <td className="font-doc px-3 py-1.5 text-right text-[13px]">
                       {r.percentage.toFixed(1)}%
                     </td>
@@ -271,7 +281,7 @@ export default function VerifyReportCard() {
         <div className="space-y-3 px-4 pt-5 sm:px-8">
           {(
             [
-              ["Class Teacher's Remarks", data.teacherRemarks],
+              ["Class teacher's Remarks", data.teacherRemarks],
               ["Principal's Remarks", data.principalRemarks],
             ] as const
           ).map(([title, body]) => (
@@ -293,7 +303,7 @@ export default function VerifyReportCard() {
         <div className="flex flex-wrap items-end justify-between gap-6 px-4 pb-7 pt-6 sm:px-8">
           <div className="flex flex-wrap gap-10 text-xs" style={{ color: MUTED }}>
             {[
-              { label: 'Class Teacher', sig: data.signatures?.classTeacher ?? null },
+              { label: 'Class teacher', sig: data.signatures?.classTeacher ?? null },
               { label: 'Principal / Head of School', sig: data.signatures?.principal ?? null },
             ].map(({ label, sig }) => (
               <div key={label}>
@@ -340,12 +350,11 @@ export default function VerifyReportCard() {
           className="px-6 py-2.5 text-center text-[11px]"
           style={{ backgroundColor: FOREST, color: '#d4e0d9' }}
         >
-          {data.school.name} &nbsp;·&nbsp; Digitally verified &nbsp;·&nbsp;{' '}
-          {data.verificationCode}
+          {data.school.name} &nbsp;·&nbsp; Digitally verified &nbsp;·&nbsp; {data.verificationCode}
         </div>
       </div>
 
-      <p className="no-print mx-auto mt-4 max-w-3xl px-4 text-center text-xs text-slate-400">
+      <p className="no-print mx-auto mt-4 max-w-3xl px-4 text-center text-xs text-stone-500 dark:text-stone-400">
         This document was cryptographically linked to verification code {data.verificationCode}. Any
         alteration after publication can be detected by re-scanning the QR code.
       </p>

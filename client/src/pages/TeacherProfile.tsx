@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Icon } from '../components/Icon';
-import { Badge, EmptyState, Spinner } from '../components/ui';
+import { Badge, EmptyState, Spinner, Stat, StatStrip } from '../components/ui';
 import { api } from '../lib/api';
 import { useQuery } from '../lib/useQuery';
 import { fmtDate, initials } from '../lib/utils';
@@ -61,7 +61,7 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center gap-3 text-slate-500">
+      <div className="flex min-h-[40vh] items-center justify-center gap-3 text-stone-500 dark:text-stone-400">
         <Spinner /> Loading profile…
       </div>
     );
@@ -86,10 +86,10 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
 
   const uniqueClasses = new Set(teacher.assignments.map((a) => a.classRoom.id)).size;
   const uniqueSubjects = new Set(teacher.assignments.map((a) => a.subject.id)).size;
-  const totalStudents = teacher.assignments.reduce(
-    (sum, a) => sum + (a.classRoom._count?.students ?? 0),
-    0,
-  );
+  // A class taught in two subjects still counts its students once.
+  const totalStudents = [
+    ...new Map(teacher.assignments.map((a) => [a.classRoom.id, a.classRoom])).values(),
+  ].reduce((sum, c) => sum + (c._count?.students ?? 0), 0);
 
   return (
     <div>
@@ -100,118 +100,49 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
         <Icon name="arrow-left" size={15} /> {self ? 'Back to dashboard' : 'Back to teachers'}
       </button>
 
-      {/* Hero */}
-      <div className="card mb-6 overflow-hidden">
-        <div className="h-20 bg-brand-900 border-b border-amber-400" />
-        <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end gap-4">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-amber-400 text-2xl font-display font-bold text-brand-950 shadow-lg ring-4 ring-white dark:ring-stone-900">
-              {teacher.photoUrl ? (
-                <img
-                  src={teacher.photoUrl}
-                  alt=""
-                  className="h-full w-full rounded-2xl object-cover"
-                />
-              ) : (
-                initials(teacher.user.name)
-              )}
-            </div>
-            <div className="min-w-0 flex-1 pt-10 sm:pt-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {teacher.user.name}
-                </h1>
-                <Badge
-                  className={
-                    teacher.user.isActive
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
-                  }
-                >
-                  {teacher.user.isActive ? 'Active' : 'Disabled'}
-                </Badge>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
-                <span className="font-mono text-xs font-semibold text-brand-700 dark:text-brand-400">
-                  {teacher.staffNumber}
-                </span>
-                <span>·</span>
-                <span>{teacher.user.email}</span>
-                {teacher.qualification && (
-                  <>
-                    <span>·</span>
-                    <span>{teacher.qualification}</span>
-                  </>
-                )}
-              </div>
-            </div>
-            {!self && (
-              <div className="pt-2">
-                <Link to="/teachers" className="btn-secondary">
-                  <Icon name="edit" size={14} /> Manage on Teachers page
-                </Link>
-              </div>
+      <div className="mb-6 flex flex-wrap items-center gap-4">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-brand-700 font-display text-xl font-semibold text-white">
+          {teacher.photoUrl ? (
+            <img src={teacher.photoUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            initials(teacher.user.name)
+          )}
+        </div>
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900 dark:text-white">
+              {teacher.user.name}
+            </h1>
+            {!teacher.user.isActive && (
+              <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-400">
+                Account disabled
+              </Badge>
             )}
           </div>
+          <p className="mt-0.5 text-sm text-stone-600 dark:text-stone-400">
+            {teacher.qualification ? `${teacher.qualification} · ` : ''}
+            {teacher.staffNumber}
+          </p>
         </div>
+        {!self && (
+          <Link to="/teachers" className="btn-secondary">
+            Manage assignments
+          </Link>
+        )}
       </div>
 
-      {/* KPIs */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: 'Assignments',
-            value: String(teacher.assignments.length),
-            icon: 'book' as const,
-            tone: 'brand',
-          },
-          {
-            label: 'Subjects',
-            value: String(uniqueSubjects),
-            icon: 'book-open' as const,
-            tone: 'sky',
-          },
-          {
-            label: 'Classes',
-            value: String(uniqueClasses),
-            icon: 'graduation' as const,
-            tone: 'emerald',
-          },
-          {
-            label: 'Students reached',
-            value: String(totalStudents),
-            icon: 'users' as const,
-            tone: 'amber',
-          },
-        ].map((s) => (
-          <div key={s.label} className="card flex items-center gap-4 p-4">
-            <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                s.tone === 'brand'
-                  ? 'bg-brand-100 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300'
-                  : s.tone === 'sky'
-                    ? 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400'
-                    : s.tone === 'emerald'
-                      ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400'
-                      : 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400'
-              }`}
-            >
-              <Icon name={s.icon} size={18} />
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">{s.label}</div>
-              <div className="text-xl font-bold text-slate-900 dark:text-white">{s.value}</div>
-            </div>
-          </div>
-        ))}
+      <div className="mb-6">
+        <StatStrip cols={3}>
+          <Stat label="Students taught" value={totalStudents} />
+          <Stat label="Classes" value={uniqueClasses} />
+          <Stat label="Subjects" value={uniqueSubjects} />
+        </StatStrip>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-1">
+        <div className="min-w-0 space-y-6 lg:col-span-1">
           <div className="card p-5">
-            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              <Icon name="users" size={14} /> Profile details
-            </h2>
+            <h2 className="card-title mb-3">Profile details</h2>
             <dl className="space-y-3 text-sm">
               {[
                 ['Full name', teacher.user.name],
@@ -225,10 +156,10 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 dark:border-slate-800"
+                  className="flex justify-between gap-3 border-b border-stone-100 pb-2 last:border-0 dark:border-stone-800"
                 >
-                  <dt className="text-slate-400">{label}</dt>
-                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">
+                  <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium text-stone-800 dark:text-stone-200">
                     {value}
                   </dd>
                 </div>
@@ -238,19 +169,17 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
 
           {(teacher.homeroomClasses?.length ?? 0) > 0 && (
             <div className="card p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                <Icon name="home" size={14} /> Homeroom classes
-              </h2>
+              <h2 className="card-title mb-3">Homeroom classes</h2>
               <ul className="space-y-2">
                 {teacher.homeroomClasses!.map((c) => (
                   <li
                     key={c.id}
-                    className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60"
+                    className="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2 text-sm dark:bg-stone-800/60"
                   >
                     <span className="font-medium">
                       {c.name} {c.stream}
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-stone-500 dark:text-stone-400">
                       {c._count?.students ?? 0} students
                     </span>
                   </li>
@@ -260,11 +189,11 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
           )}
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <div className="card overflow-hidden">
-            <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <div className="border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
               <h2 className="font-semibold">Teaching assignments</h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-stone-500 dark:text-stone-400">
                 Subject and class combinations this teacher is responsible for.
               </p>
             </div>
@@ -289,7 +218,7 @@ export default function TeacherProfile({ profileId, self = false }: TeacherProfi
                     {teacher.assignments.map((a) => (
                       <tr
                         key={a.id ?? `${a.subject.id}-${a.classRoom.id}`}
-                        className="border-t border-slate-100 dark:border-slate-800"
+                        className="border-t border-stone-100 dark:border-stone-800"
                       >
                         <td className="td font-medium">{a.subject.name}</td>
                         <td className="td font-mono text-xs font-semibold text-brand-700 dark:text-brand-400">

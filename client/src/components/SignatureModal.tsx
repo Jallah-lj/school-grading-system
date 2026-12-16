@@ -101,7 +101,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
     try {
       const blob = await (await fetch(pad.toDataURL('image/png'))).blob();
       await uploadFile(new File([blob], 'signature.png', { type: 'image/png' }));
-      toast('success', 'Signature saved — it will appear on future report cards');
+      toast('success', 'Signature saved. It will appear on future report cards');
       await loadExisting();
       setTab('draw');
       pad.clear();
@@ -120,7 +120,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
     setBusy(true);
     try {
       await uploadFile(file);
-      toast('success', 'Signature saved — it will appear on future report cards');
+      toast('success', 'Signature saved. It will appear on future report cards');
       await loadExisting();
       pickFile(null);
     } catch (err) {
@@ -147,22 +147,22 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <>
-      <Modal open={open} onClose={onClose} title="My Digital Signature">
-        <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+      <Modal open={open} onClose={onClose} title="My digital signature">
+        <p className="mb-4 text-sm text-stone-500 dark:text-stone-400">
           Your signature is stored securely and stamped automatically on report cards you are
-          responsible for. Draw it below, or photograph a paper signature — the paper background is
+          responsible for. Draw it below, or photograph a paper signature. The paper background is
           removed automatically.
         </p>
 
         {existing && (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
+          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
             <div className="mb-1 flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               <span className="inline-flex items-center gap-1">
                 <Icon name="check-circle" size={13} /> Current signature{' '}
                 {meta ? `(saved ${new Date(meta.updatedAt).toLocaleDateString()})` : ''}
               </span>
               <button
-                className="text-rose-500 hover:underline"
+                className="text-rose-600 dark:text-rose-400 hover:underline"
                 onClick={() => setConfirmRemove(true)}
                 disabled={busy}
               >
@@ -172,19 +172,21 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
             <img
               src={existing}
               alt="Current signature"
-              className="h-16 rounded bg-white object-contain px-3 py-1 dark:bg-slate-200"
+              className="h-16 rounded bg-white object-contain px-3 py-1 dark:bg-stone-200"
             />
           </div>
         )}
 
-        <div className="mb-3 flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+        <div className="mb-3 flex gap-1 rounded-lg bg-stone-100 p-1 dark:bg-stone-800">
           {(['draw', 'upload'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={cx(
                 'flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition',
-                tab === t ? 'bg-white shadow dark:bg-slate-700' : 'text-slate-500',
+                tab === t
+                  ? 'bg-white shadow dark:bg-stone-700'
+                  : 'text-stone-500 dark:text-stone-400',
               )}
             >
               {t === 'draw' ? (
@@ -202,7 +204,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
 
         {tab === 'draw' ? (
           <div>
-            <div className="overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-white dark:border-slate-600">
+            <div className="overflow-hidden rounded-lg border-2 border-dashed border-stone-300 bg-white dark:border-stone-600">
               <canvas ref={canvasRef} width={520} height={190} className="h-48 w-full touch-none" />
             </div>
             <div className="mt-3 flex items-center justify-between">
@@ -216,7 +218,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
                 {busy ? 'Saving…' : 'Save Signature'}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
               Tip: sign slowly with your finger or stylus for the smoothest result.
             </p>
           </div>
@@ -224,7 +226,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
           <div>
             <label
               htmlFor="sig-upload"
-              className="flex h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-stone-300 text-stone-400 transition hover:border-brand-500 hover:text-brand-600 dark:border-stone-600"
+              className="flex h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-stone-300 text-stone-500 dark:text-stone-400 transition hover:border-brand-500 hover:text-brand-600 dark:border-stone-600"
             >
               {preview ? (
                 <img src={preview} alt="Signature preview" className="h-full object-contain p-2" />
@@ -245,7 +247,9 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
               onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
             />
             <div className="mt-3 flex items-center justify-between">
-              <span className="text-xs text-slate-400">{file ? file.name : ''}</span>
+              <span className="text-xs text-stone-500 dark:text-stone-400">
+                {file ? file.name : ''}
+              </span>
               <button
                 className="btn-primary"
                 onClick={() => void saveUploaded()}
@@ -254,7 +258,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
                 {busy ? 'Processing…' : 'Clean & Save'}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
               For photos: sign with a dark pen on plain white paper, photograph in good light,
               close-up. We handle rotation, background removal and cropping for you.
             </p>
@@ -267,7 +271,7 @@ export function SignatureModal({ open, onClose }: { open: boolean; onClose: () =
         busy={busy}
         title="Remove signature"
         message="Remove your digital signature? It will no longer appear on report cards until you save a new one."
-        confirmText="Remove Signature"
+        confirmText="Remove signature"
         onConfirm={() => void remove()}
         onCancel={() => setConfirmRemove(false)}
       />
