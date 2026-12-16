@@ -17,6 +17,7 @@ import MyGrades from './pages/MyGrades';
 import MyProfile from './pages/MyProfile';
 import NotFound from './pages/NotFound';
 import Parents from './pages/Parents';
+import Questions from './pages/Questions';
 import ReportCards from './pages/ReportCards';
 import StudentProfile from './pages/StudentProfile';
 import Students from './pages/Students';
@@ -140,6 +141,14 @@ export default function App() {
           element={
             <RequireRole roles={['TEACHER', 'ADMIN']}>
               <GradeEntry />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/questions"
+          element={
+            <RequireRole roles={['TEACHER', 'ADMIN']}>
+              <Questions />
             </RequireRole>
           }
         />

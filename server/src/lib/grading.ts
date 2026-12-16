@@ -110,3 +110,31 @@ export function rankIds<T extends { id: string; value: number }>(rows: T[]): Map
   });
   return positions;
 }
+
+export interface ExplainedPart {
+  id: string;
+  name: string;
+  type: string;
+  weight: number;
+  maxScore: number;
+  /** A score, a reason for having none, or null when nothing was entered. */
+  mark: number | 'ABSENT' | 'EXCUSED' | 'NOT_SUBMITTED' | null;
+}
+
+const TYPE_ORDER = ['ASSIGNMENT', 'QUIZ', 'CAT', 'PRACTICAL', 'MIDTERM', 'PROJECT', 'FINAL'];
+
+/**
+ * Split a subject percentage into the points each assessment added, out of the points
+ * it could have added. Excused parts are null, and the rest are scaled up to 100.
+ */
+export function explainResult<T extends ExplainedPart>(parts: T[]) {
+  const counted = parts.filter((p) => p.mark !== 'EXCUSED').reduce((sum, p) => sum + p.weight, 0);
+  return [...parts]
+    .sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type))
+    .map((p) => {
+      if (p.mark === 'EXCUSED' || counted <= 0) return { ...p, points: null, outOf: null };
+      const outOf = (p.weight / counted) * 100;
+      const score = typeof p.mark === 'number' ? Math.min(p.mark, p.maxScore) : 0;
+      return { ...p, points: (score / (p.maxScore || 100)) * outOf, outOf };
+    });
+}

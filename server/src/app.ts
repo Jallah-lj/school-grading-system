@@ -14,6 +14,7 @@ import { classesRouter } from './routes/classes';
 import { docsRouter } from './routes/docs';
 import { gradesRouter } from './routes/grades';
 import { gradeScalesRouter } from './routes/gradeScales';
+import { markQuestionsRouter } from './routes/markQuestions';
 import { notificationsRouter } from './routes/notifications';
 import { parentsRouter } from './routes/parents';
 import { reportCardsRouter } from './routes/reportCards';
@@ -62,6 +63,7 @@ const MOUNTED_ROUTES = [
   'school',
   'admin',
   'announcements',
+  'mark-questions',
 ];
 
 export function createApp() {
@@ -126,6 +128,7 @@ export function createApp() {
         reportCards: '/api/report-cards',
         notifications: '/api/notifications',
         announcements: 'GET /api/announcements · POST /api/announcements/broadcast',
+        markQuestions: '/api/mark-questions',
         signatures: '/api/signatures',
         school: '/api/school',
         users: '/api/users',
@@ -154,6 +157,7 @@ export function createApp() {
   app.use('/api/school', schoolRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/announcements', announcementsRouter);
+  app.use('/api/mark-questions', markQuestionsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

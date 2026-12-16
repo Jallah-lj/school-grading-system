@@ -6,8 +6,10 @@ import {
   computeGpa,
   computeSubjectResult,
   computeWeightedPercentage,
+  explainResult,
   gradeFor,
   rankIds,
+  round2,
   type GradeBand,
 } from './grading';
 
@@ -58,6 +60,45 @@ assert.equal(
   computeWeightedPercentage([{ weight: 100, maxScore: 100, score: 0, excused: true }]),
   0,
 );
+
+// The breakdown always adds up to the same percentage the engine computes
+{
+  const parts = [
+    { id: 'f', name: 'Final', type: 'FINAL', weight: 40, maxScore: 50, mark: 41 },
+    {
+      id: 'm',
+      name: 'Midterm',
+      type: 'MIDTERM',
+      weight: 20,
+      maxScore: 100,
+      mark: 'EXCUSED' as const,
+    },
+    { id: 'c', name: 'CAT', type: 'CAT', weight: 20, maxScore: 20, mark: 'ABSENT' as const },
+    { id: 'a', name: 'Assignments', type: 'ASSIGNMENT', weight: 20, maxScore: 100, mark: 73 },
+  ];
+  const rows = explainResult(parts);
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    ['a', 'c', 'm', 'f'],
+    'in the order they happen in a term',
+  );
+  assert.deepEqual(
+    rows.map((r) => r.outOf),
+    [25, 25, null, 50],
+  );
+  assert.equal(rows[1]!.points, 0);
+  assert.equal(
+    round2(rows.reduce((sum, r) => sum + (r.points ?? 0), 0)),
+    computeWeightedPercentage(
+      parts.map((p) => ({
+        weight: p.weight,
+        maxScore: p.maxScore,
+        score: typeof p.mark === 'number' ? p.mark : 0,
+        excused: p.mark === 'EXCUSED',
+      })),
+    ),
+  );
+}
 
 // Non-100 max scores are normalised (quiz marked out of 20)
 assert.equal(

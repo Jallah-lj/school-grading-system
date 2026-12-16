@@ -64,6 +64,16 @@ Error envelope: `{ "error": { "code": "STRING", "message": "…", "details?": �
 
 `results[]`: `{ percentage, letterGrade, gradePoint, remark, position, subject { code, name, creditUnits } }` · `gpa`: `{ gpa, average, position, classSize, totalCredits }`.
 
+`GET /students/:id/results/:subjectId/breakdown?semesterId=` (self, parent, teacher, admin) explains one result: each assessment with its mark, weight and the points it added, the previous term, the class average and any questions asked. Families only get published marks. `classAverage` is `null` when fewer than 5 students have a published result. `addsUp: false` means the weights changed after approval, so points are left out.
+
+### Questions about marks (`/api/mark-questions`)
+
+| Method | Path                                    | Access                        | Purpose                                                                                         |
+| ------ | --------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| POST   | `/mark-questions`                       | student, parent of that child | `{ studentId, subjectId, semesterId, message }`. Published results only, one open question each |
+| GET    | `/mark-questions?status=open\|answered` | TEACHER*, ADMIN               | `{ openCount, data[] }`. Teachers see the classes and subjects they are assigned to             |
+| POST   | `/mark-questions/:id/reply`             | TEACHER*, ADMIN               | `{ reply }`. One reply per question; the person who asked is notified                           |
+
 ## ‍ Teachers
 
 | Method | Path                                      | Auth           | Notes                                                                                                 |

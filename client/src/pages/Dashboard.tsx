@@ -291,6 +291,10 @@ function TeacherDashboard() {
     () => api.get<TeacherRow>('/teachers/me').then((r) => r.data),
     [],
   );
+  const { data: questions } = useQuery(
+    () => api.get<{ openCount: number }>('/mark-questions?status=open').then((r) => r.data),
+    [],
+  );
   if (loading) return <DashboardSkeleton />;
   if (!data) return <LoadError message={error} retry={() => void refetch()} />;
 
@@ -300,6 +304,19 @@ function TeacherDashboard() {
 
   return (
     <div className="space-y-6">
+      {(questions?.openCount ?? 0) > 0 && (
+        <Link
+          to="/questions"
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg border border-gold-400 bg-gold-100 px-5 py-4 text-stone-900 transition-colors hover:bg-gold-200 dark:border-gold-700 dark:bg-gold-950 dark:text-gold-100 dark:hover:bg-gold-900"
+        >
+          <span className="font-semibold">
+            {questions!.openCount} {questions!.openCount === 1 ? 'question' : 'questions'} about
+            marks waiting for your reply
+          </span>
+          <span className="font-semibold underline underline-offset-4">Reply now</span>
+        </Link>
+      )}
+
       <StatStrip cols={3}>
         <Stat label="Students you teach" value={students} />
         <Stat label="Classes" value={classes.length} />
@@ -456,7 +473,11 @@ function StudentDashboard() {
                 icon="book"
               />
             ) : (
-              <SubjectResults results={data.results} />
+              <SubjectResults
+                results={data.results}
+                studentId={targetId}
+                semesterId={data.semester.id}
+              />
             )}
           </section>
           <Link to="/report-cards" className="btn-secondary">
