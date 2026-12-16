@@ -18,6 +18,8 @@ import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
 import { EmailNotificationProvider } from '../services/emailService';
 
+const realSendEmail = EmailNotificationProvider.prototype.sendEmail;
+
 // ── Prisma mock helpers ──────────────────────────────────────────────────────
 // We override methods on the real prisma singleton so routes that import it
 // receive our stubs. Each test sets up the stubs it needs.
@@ -443,6 +445,7 @@ export async function runApiTests() {
     });
     process.env.SMTP_HOST = 'smtp.test';
     process.env.SMTP_USER = 'test';
+    process.env.EMAIL_FROM = 'office@school.rw';
     EmailNotificationProvider.prototype.sendEmail = async (o) => {
       sent.push({ to: o.to, text: o.text ?? '' });
       return { sent: true };
@@ -655,6 +658,101 @@ export async function runApiTests() {
         .send({ reply: 'Corrected' })
         .expect(403);
     });
+  }
+
+  // ── Email delivery ────────────────────────────────────────────────────────
+  {
+    // The password reset tests above replace this.
+    EmailNotificationProvider.prototype.sendEmail = realSendEmail;
+    const realFetch = globalThis.fetch;
+    const admin = signToken({ id: 'u-adm', email: 'adm@t.rw', name: 'Admin', role: 'ADMIN' });
+    const keep = { ...process.env };
+    const setup = (answer: (to: string) => { status: number; body: object }) => {
+      delete process.env.SMTP_HOST;
+      process.env.BREVO_API_KEY = 'key';
+      process.env.EMAIL_FROM = 'School <office@school.rw>';
+      const calls: { to: string; html: string; sender: { email: string } }[] = [];
+      globalThis.fetch = (async (_url: string, init: { body: string }) => {
+        const b = JSON.parse(init.body) as {
+          to: { email: string }[];
+          htmlContent: string;
+          sender: { email: string };
+        };
+        calls.push({ to: b.to[0]!.email, html: b.htmlContent, sender: b.sender });
+        const a = answer(b.to[0]!.email);
+        return new Response(JSON.stringify(a.body), { status: a.status });
+      }) as unknown as typeof fetch;
+      const batches: { total: number; sent: number; error?: string }[] = [];
+      stub('auditLog', 'create', async (args: Record<string, unknown>) => {
+        const d = args.data as { action: string; metadata: (typeof batches)[0] };
+        if (d.action === 'EMAIL_BATCH') batches.push(d.metadata);
+        return {};
+      });
+      stub('schoolSetting', 'findUnique', async () => ({ name: 'Test <School>' }));
+      stub('notification', 'createMany', async () => ({ count: 1 }));
+      stub('user', 'findMany', async () =>
+        ['a@x.rw', 'b@x.rw', 'c@demo.local'].map((email, i) => ({
+          id: `u${i}`,
+          email,
+          name: '<b>N</b>',
+        })),
+      );
+      return { calls, batches };
+    };
+    const broadcast = (extra = {}) =>
+      api
+        .post('/api/announcements/broadcast')
+        .auth(admin)
+        .send({ title: 'Hi', message: '<script>x</script>', audience: 'ALL', ...extra });
+    const settle = () => new Promise((r) => setTimeout(r, 50));
+
+    await t('email → announcement reaches real addresses, escaped', async () => {
+      const { calls, batches } = setup(() => ({ status: 201, body: { messageId: '1' } }));
+      const res = await broadcast().expect(200);
+      await settle();
+      assert.equal((res.body as { emailing: number }).emailing, 2);
+      assert.deepEqual(calls.map((c) => c.to).sort(), ['a@x.rw', 'b@x.rw']);
+      assert.equal(calls[0]!.sender.email, 'office@school.rw');
+      assert.ok(!calls[0]!.html.includes('<script>') && !calls[0]!.html.includes('<b>N'));
+      assert.equal(batches[0]!.sent, 2);
+    });
+    await t('email → one bad address does not stop the others', async () => {
+      const { batches } = setup((to) =>
+        to === 'a@x.rw'
+          ? { status: 400, body: { message: 'email is not valid in to' } }
+          : { status: 201, body: {} },
+      );
+      await broadcast().expect(200);
+      await settle();
+      assert.deepEqual([batches[0]!.sent, batches[0]!.total], [1, 2]);
+      assert.match(batches[0]!.error!, /not valid/);
+    });
+    await t('email → a refused key is reported, never counted as sent', async () => {
+      setup(() => ({ status: 401, body: { message: 'Key not found' } }));
+      const res = await api
+        .post('/api/admin/email/test')
+        .auth(admin)
+        .send({ to: 'me@x.rw' })
+        .expect(200);
+      const body = res.body as { sent: boolean; error: string };
+      assert.equal(body.sent, false);
+      assert.match(body.error, /refused the API key/);
+    });
+    await t('email → nothing is sent or claimed without a provider', async () => {
+      const { calls } = setup(() => ({ status: 201, body: {} }));
+      delete process.env.BREVO_API_KEY;
+      const res = await broadcast().expect(200);
+      assert.equal((res.body as { emailing: number }).emailing, 0);
+      assert.equal(calls.length, 0);
+    });
+    await t('email → javascript: links are refused, test is ADMIN only', async () => {
+      setup(() => ({ status: 201, body: {} }));
+      await broadcast({ link: 'javascript:alert(1)' }).expect(422);
+      const teacher = signToken({ id: 'u-tea', email: 'tea@t.rw', name: 'T', role: 'TEACHER' });
+      await api.post('/api/admin/email/test').auth(teacher).send({ to: 'me@x.rw' }).expect(403);
+    });
+    globalThis.fetch = realFetch;
+    process.env = keep;
   }
 
   // ── RBAC ─────────────────────────────────────────────────────────────────

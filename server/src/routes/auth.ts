@@ -10,7 +10,8 @@ import { prisma } from '../lib/prisma';
 import { createResetCode, redeemResetCode, RESET_CODE_MINUTES } from '../lib/resetCode';
 import { authenticate } from '../middleware/auth';
 import { EmailNotificationProvider, isEmailConfigured } from '../services/emailService';
-import { emailTemplates } from '../templates/emailTemplates';
+import { getSchoolSettings } from '../services/school.service';
+import { passwordResetEmail } from '../templates/emailTemplates';
 
 export const authRouter = Router();
 
@@ -201,10 +202,11 @@ authRouter.post(
     if (user?.isActive) {
       const code = await createResetCode(user.id);
       if (code) {
-        const mail = emailTemplates.passwordResetCode(user.name, code, RESET_CODE_MINUTES);
+        const school = (await getSchoolSettings()).name;
         const { sent } = await new EmailNotificationProvider().sendEmail({
           to: user.email,
-          ...mail,
+          fromName: school,
+          ...passwordResetEmail(school, user.name, code, RESET_CODE_MINUTES),
         });
         await logAudit(req, 'FORGOT_PASSWORD', 'User', user.id, { emailSent: sent });
       } else {

@@ -1,12 +1,21 @@
+import { env } from '../config/env';
+import { logAudit } from '../lib/audit';
 import { prisma } from '../lib/prisma';
-import { emailTemplates } from '../templates/emailTemplates';
+import { noticeEmail } from '../templates/emailTemplates';
 
-import { EmailNotificationProvider } from './emailService';
-import { createSMSProvider } from './smsService';
+import { canReceiveEmail, EmailNotificationProvider, isEmailConfigured } from './emailService';
+import { getSchoolSettings } from './school.service';
+
+import type { Request } from 'express';
 
 // Use string literal union to avoid dependency on generated Prisma client types
 // (avoids "Module has no exported member" when prisma generate hasn't run)
-type NotificationType = 'GRADES_PUBLISHED' | 'REPORT_CARD_AVAILABLE' | 'GRADE_CORRECTION' | 'ANNOUNCEMENT' | 'MARK_QUESTION';
+type NotificationType =
+  | 'GRADES_PUBLISHED'
+  | 'REPORT_CARD_AVAILABLE'
+  | 'GRADE_CORRECTION'
+  | 'ANNOUNCEMENT'
+  | 'MARK_QUESTION';
 
 export async function notifyUsers(
   userIds: string[],
@@ -37,106 +46,71 @@ export async function studentAudienceUserIds(studentIds: string[]): Promise<stri
   return [...new Set(ids)];
 }
 
+/** How many emails are in flight at once. */
+const EMAIL_CONCURRENCY = 5;
+
 /**
- * Extended notification service: creates in-app notifications AND optionally
- * sends external notifications (email / SMS / WhatsApp-style) based on the
- * event type and user preferences.
+ * Email the same notice to many people without keeping the request waiting. What
+ * happened is written to the audit log as EMAIL_BATCH, which the Announcements page
+ * shows, so a failed send is never reported as a success.
+ *
+ * Returns how many people will be emailed. `done` resolves when all have been tried.
  */
-export class ExtendedNotificationService {
-  private emailProvider = new EmailNotificationProvider();
-  private smsProvider = createSMSProvider();
+export async function emailUsers(
+  req: Request,
+  userIds: string[],
+  notice: {
+    /** What this was about, for the delivery list. */
+    purpose: string;
+    subject: string;
+    message: string;
+    /** A path in the app ("/grades") or a full address. */
+    link?: string;
+    linkLabel?: string;
+  },
+): Promise<{ queued: number; done: Promise<void> }> {
+  const nothing = { queued: 0, done: Promise.resolve() };
+  if (userIds.length === 0 || !isEmailConfigured()) return nothing;
+  const users = (
+    await prisma.user.findMany({
+      where: { id: { in: [...new Set(userIds)] }, isActive: true },
+      select: { email: true, name: true },
+    })
+  ).filter((u) => canReceiveEmail(u.email));
+  if (users.length === 0) return nothing;
 
-  async notifyInApp(
-    userIds: string[],
-    type: NotificationType,
-    title: string,
-    message: string,
-    link?: string,
-  ): Promise<number> {
-    return notifyUsers(userIds, type, title, message, link);
-  }
+  const school = (await getSchoolSettings()).name;
+  const link = notice.link ? new URL(notice.link, env.APP_URL).href : undefined;
+  const mailer = new EmailNotificationProvider();
+  const waiting = [...users];
+  let sent = 0;
+  let error: string | undefined;
+  let stopped = false;
 
-  async notifyEmail(userIds: string[], type: NotificationType, title: string, message: string, link?: string): Promise<number> {
-    if (!userIds.length) return 0;
-    // email is a required non-null column — no null filter needed.
-    const users = await prisma.user.findMany({
-      where: {
-        id: { in: userIds },
-        isActive: true,
-      },
-      select: { id: true, email: true, name: true },
-    });
-    if (!users.length) return 0;
-
-    let sentCount = 0;
-    for (const user of users) {
-      const to = user.email;
-
-      try {
-        if (type === 'GRADES_PUBLISHED') {
-          const tpl = emailTemplates.gradesPublished(user.name, title, message, link ?? '/grades');
-          await this.emailProvider.sendEmail({ to, subject: tpl.subject, html: tpl.html, text: tpl.text });
-          sentCount++;
-        } else if (type === 'REPORT_CARD_AVAILABLE') {
-          const tpl = emailTemplates.reportCardReady(user.name, message, link ?? '/report-cards');
-          await this.emailProvider.sendEmail({ to, subject: tpl.subject, html: tpl.html, text: tpl.text });
-          sentCount++;
-        } else if (type === 'ANNOUNCEMENT') {
-          const tpl = emailTemplates.announcementBroadcast(title, message, link);
-          await this.emailProvider.sendEmail({ to, subject: tpl.subject, html: tpl.html, text: tpl.text });
-          sentCount++;
-        }
-      } catch {
-        // Silently continue on individual failures so one bad email doesn't break the batch
-      }
+  const worker = async () => {
+    for (let user = waiting.shift(); user && !stopped; user = waiting.shift()) {
+      const result = await mailer.sendEmail({
+        to: user.email,
+        fromName: school,
+        ...noticeEmail({ ...notice, school, name: user.name, link }),
+      });
+      if (result.sent) sent++;
+      else error ??= result.error;
+      if (result.stop) stopped = true;
     }
-    return sentCount;
-  }
-
-  async notifySMS(userIds: string[], message: string, link?: string): Promise<number> {
-    if (!userIds.length) return 0;
-    const users = await prisma.user.findMany({
-      where: {
-        id: { in: userIds },
-        isActive: true,
-        phone: { not: null },
-      },
-      select: { id: true, phone: true, name: true },
-    });
-    if (!users.length) return 0;
-
-    let sentCount = 0;
-    for (const user of users) {
-      if (!user.phone) continue;
-      try {
-        await this.smsProvider.sendSMS({
-          to: user.phone,
-          message: `${message}${link ? ` \n${link}` : ''}`,
-          channel: 'whatsapp',
-        });
-        sentCount++;
-      } catch {
-        // Continue silently
-      }
-    }
-    return sentCount;
-  }
-
-  /**
-   * Combined external notification (email + optional SMS/WhatsApp) for a batch of users.
-   */
-  async notifyExternal(
-    userIds: string[],
-    type: NotificationType,
-    title: string,
-    message: string,
-    link?: string,
-    includeEmail = true,
-    includeSMS = false,
-  ): Promise<{ emailSent: number; smsSent: number }> {
-    const uniqueIds = [...new Set(userIds)];
-    const emailSent = includeEmail ? await this.notifyEmail(uniqueIds, type, title, message, link) : 0;
-    const smsSent = includeSMS ? await this.notifySMS(uniqueIds, message, link) : 0;
-    return { emailSent, smsSent };
-  }
+  };
+  const done = Promise.all(Array.from({ length: EMAIL_CONCURRENCY }, worker))
+    .catch((err: unknown) => {
+      console.error('email batch failed:', err);
+      error ??= 'Something went wrong on the server while sending.';
+    })
+    .then(() =>
+      logAudit(req, 'EMAIL_BATCH', 'Notification', undefined, {
+        purpose: notice.purpose,
+        total: users.length,
+        sent,
+        ...(error ? { error } : {}),
+      }),
+    );
+  return { queued: users.length, done };
 }

@@ -19,11 +19,7 @@ import {
 import { prisma } from '../lib/prisma';
 import { parseSpreadsheetFile, spreadsheetUpload } from '../lib/spreadsheet';
 import { authenticate, authorize } from '../middleware/auth';
-import {
-  notifyUsers,
-  studentAudienceUserIds,
-  ExtendedNotificationService,
-} from '../services/notify';
+import { notifyUsers, studentAudienceUserIds, emailUsers } from '../services/notify';
 import {
   ensureEnrollments,
   recomputeGpas,
@@ -657,6 +653,19 @@ gradesRouter.post(
 
     const audience = await studentAudienceUserIds(studentIds);
     const subject = await subjectMeta(body.subjectId);
+    // Subjects are published one by one. Eight subjects should not mean eight emails.
+    const toldToday = new Set(
+      (
+        await prisma.notification.findMany({
+          where: {
+            userId: { in: audience },
+            type: 'GRADES_PUBLISHED',
+            createdAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
+          },
+          select: { userId: true },
+        })
+      ).map((n) => n.userId),
+    );
     await notifyUsers(
       audience,
       'GRADES_PUBLISHED',
@@ -665,30 +674,28 @@ gradesRouter.post(
       '/grades',
     );
 
-    // Send external email notifications
-    const extService = new ExtendedNotificationService();
-    const { emailSent, smsSent } = await extService.notifyExternal(
-      audience,
-      'GRADES_PUBLISHED',
-      'Grades published',
-      `Results for ${subject} have been published. Check your grades at /grades`,
-      '/grades',
-      true, // includeEmail
-      false, // includeSMS by default (optional)
+    const { queued } = await emailUsers(
+      req,
+      audience.filter((id) => !toldToday.has(id)),
+      {
+        purpose: `Results: ${subject}`,
+        subject: 'New results are out',
+        message: `Results for ${subject} have been published. If more subjects are published today, you will see them on the same page without another email.`,
+        link: '/grades',
+        linkLabel: 'See the results',
+      },
     );
 
     await logAudit(req, 'PUBLISH_GRADES', 'GradeEntry', undefined, {
       ...body,
       published: approved,
       notifiedInApp: audience.length,
-      notifiedEmail: emailSent,
-      notifiedSMS: smsSent,
+      emailing: queued,
     });
     res.json({
       published: approved,
       notified: audience.length,
-      notifiedEmail: emailSent,
-      notifiedSMS: smsSent,
+      emailing: queued,
     });
   }),
 );

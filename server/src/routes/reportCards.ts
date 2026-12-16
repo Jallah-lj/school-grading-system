@@ -11,7 +11,7 @@ import { AppError } from '../lib/errors';
 import { ah, parseBody, parseQuery } from '../lib/helpers';
 import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
-import { notifyUsers, ExtendedNotificationService } from '../services/notify';
+import { emailUsers, notifyUsers } from '../services/notify';
 import {
   activeScaleLegend,
   buildReportCardPdf,
@@ -20,6 +20,8 @@ import {
 } from '../services/report.service';
 import { ensureEnrollments } from '../services/results.service';
 import { getSchoolContext } from '../services/school.service';
+
+import type { Request } from 'express';
 
 export const reportCardsRouter = Router();
 
@@ -330,14 +332,14 @@ reportCardsRouter.patch(
 );
 
 // POST /api/report-cards/:id/publish + /publish-all
-async function publishCards(cardIds: string[], adminId: string) {
+async function publishCards(req: Request, cardIds: string[]) {
   const cards = await prisma.reportCard.findMany({
     where: { id: { in: cardIds } },
     include: { student: { select: { userId: true, parent: { select: { userId: true } } } } },
   });
   await prisma.reportCard.updateMany({
     where: { id: { in: cardIds }, status: 'GENERATED' },
-    data: { status: 'PUBLISHED', publishedAt: new Date(), publishedById: adminId },
+    data: { status: 'PUBLISHED', publishedAt: new Date(), publishedById: req.user!.id },
   });
   const audience = cards.flatMap(
     (c) => [c.student.userId, c.student.parent?.userId].filter(Boolean) as string[],
@@ -350,17 +352,14 @@ async function publishCards(cardIds: string[], adminId: string) {
     '/report-cards',
   );
 
-  const extService = new ExtendedNotificationService();
-  const { emailSent, smsSent } = await extService.notifyExternal(
-    audience,
-    'REPORT_CARD_AVAILABLE',
-    'Report card available',
-    'Your report card for this term is now available. View it at /report-cards',
-    '/report-cards',
-    true,
-    false,
-  );
-  return { inApp: audience.length, emailSent, smsSent };
+  const { queued } = await emailUsers(req, audience, {
+    purpose: cards.length === 1 ? 'Report card' : `${cards.length} report cards`,
+    subject: 'Report card available',
+    message: 'The report card for this term is ready to view and download.',
+    link: '/report-cards',
+    linkLabel: 'Open the report card',
+  });
+  return { inApp: audience.length, emailing: queued };
 }
 
 reportCardsRouter.post(
@@ -368,13 +367,12 @@ reportCardsRouter.post(
   authenticate,
   authorize(Role.ADMIN),
   ah(async (req, res) => {
-    const result = await publishCards([req.params.id], req.user!.id);
+    const result = await publishCards(req, [req.params.id]);
     await logAudit(req, 'PUBLISH_REPORT_CARD', 'ReportCard', req.params.id);
     res.json({
       success: true,
       notifiedInApp: result.inApp,
-      notifiedEmail: result.emailSent,
-      notifiedSMS: result.smsSent,
+      emailing: result.emailing,
     });
   }),
 );
@@ -401,15 +399,14 @@ reportCardsRouter.post(
       select: { id: true },
     });
     const result = await publishCards(
+      req,
       cards.map((c) => c.id),
-      req.user!.id,
     );
     await logAudit(req, 'PUBLISH_REPORT_CARDS', 'ReportCard', undefined, { count: cards.length });
     res.json({
       published: cards.length,
       notifiedInApp: result.inApp,
-      notifiedEmail: result.emailSent,
-      notifiedSMS: result.smsSent,
+      emailing: result.emailing,
     });
   }),
 );

@@ -185,9 +185,22 @@ location /api/ { proxy_pass http://127.0.0.1:4000; proxy_set_header Host $host; 
 location / { root /var/www/sgs/dist; try_files $uri /index.html; }
 ```
 
-## Password reset emails
+## Email
 
-Reset codes are only ever emailed to the account owner, so set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM` on the API. Until then the page tells people to ask the school office, and an administrator can set passwords from **Administration, Users** or **Parents**.
+Password reset codes, announcements, new results, report cards and questions about marks are emailed once a provider is set up. Without one the app says so and only uses in-app notifications.
+
+**Brevo (works on every host).** Set these on the API:
+
+- `BREVO_API_KEY`: an API key from your Brevo account. It is not the SMTP key.
+- `EMAIL_FROM`: a sender address confirmed in Brevo, for example `office@yourschool.rw`.
+
+Use an address on a domain the school owns and authenticate that domain in Brevo. A Gmail or Yahoo sender is replaced by Brevo or may land in spam.
+
+**SMTP.** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `EMAIL_FROM`. Render's free plan blocks ports 25, 465 and 587, so this needs a paid plan there. `BREVO_API_KEY` wins when both are set.
+
+Sign in as an administrator and open **Announcements** to send a test email and see what happened to recent messages. Links in emails use the first `https://` address in `CLIENT_URL`.
+
+Until email works, the reset page tells people to ask the school office, and an administrator can set passwords from **Administration, Users** or **Parents**.
 
 If the only administrator is locked out, run this from `server/` with `DATABASE_URL` set:
 

@@ -41,15 +41,12 @@ export const envSchema = z
     SMTP_PORT: z.coerce.number().int().positive().optional(),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
-    EMAIL_FROM: z.string().default('noreply@school-grading-system.local'),
+    BREVO_API_KEY: z.string().optional(),
+    EMAIL_FROM: z.string().optional(),
     EMAIL_HOST: z.string().optional(),
     EMAIL_USER: z.string().optional(),
     EMAIL_PASS: z.string().optional(),
     EMAIL_PORT: z.coerce.number().int().positive().optional(),
-    TWILIO_ACCOUNT_SID: z.string().optional(),
-    TWILIO_AUTH_TOKEN: z.string().optional(),
-    TWILIO_FROM_NUMBER: z.string().optional(),
-    WHATSAPP_ENABLED: z.coerce.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     // Access and refresh tokens must not share a key: a refresh token would then
