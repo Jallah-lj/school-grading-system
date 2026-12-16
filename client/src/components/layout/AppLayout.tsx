@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { api, apiUrl } from '../../lib/api';
+import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { cx, fmtDate, initials } from '../../lib/utils';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Icon, type IconName } from '../Icon';
 import { PwaControls } from '../PwaControls';
+import { SchoolBadge } from '../SchoolBadge';
 import { SignatureModal } from '../SignatureModal';
 import { useToast } from '../toast';
 import { Modal } from '../ui';
@@ -453,20 +454,7 @@ export function AppLayout() {
     <div className="flex h-full flex-col bg-brand-900 text-brand-100">
       {/* Brand block */}
       <div className="flex items-center gap-3 px-4 pb-3 pt-5">
-        {school?.hasBadge ? (
-          <img
-            src={apiUrl('/school/badge')}
-            alt=""
-            className="h-11 w-11 shrink-0 rounded-md bg-white object-contain p-1"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-gold-300 font-display text-xl font-bold text-brand-950"
-          >
-            {(school?.name ?? 'S')[0]}
-          </div>
-        )}
+        <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} />
         <div className="min-w-0 flex-1">
           <div className="line-clamp-2 font-display text-base font-semibold leading-tight text-white">
             {school?.name ?? 'School Portal'}
@@ -561,13 +549,9 @@ export function AppLayout() {
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pl-60">
         <header className="sticky top-0 z-20 flex items-center gap-1 border-b border-stone-200 bg-stone-100 px-2 py-1.5 dark:border-stone-800 dark:bg-stone-950 sm:px-4 lg:px-8">
-          {school?.hasBadge && (
-            <img
-              src={apiUrl('/school/badge')}
-              alt=""
-              className="ml-1 mr-1 h-9 w-9 shrink-0 rounded-md bg-white object-contain p-0.5 lg:hidden"
-            />
-          )}
+          <div className="mx-1 lg:hidden">
+            <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} className="h-9 w-9" />
+          </div>
           <div className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-800 dark:text-stone-100 lg:hidden">
             {school?.name ?? 'School Portal'}
           </div>

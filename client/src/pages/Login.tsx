@@ -5,8 +5,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 
 import { Icon } from '../components/Icon';
+import { SchoolBadge } from '../components/SchoolBadge';
 import { Spinner } from '../components/ui';
-import { api, apiError, apiUrl } from '../lib/api';
+import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
 
@@ -26,29 +27,12 @@ const SAMPLE_MARKS = [
   { subject: 'History', score: '73.5', grade: 'B' },
 ];
 
-function Crest({ school, size }: { school?: SchoolPublicInfo; size: 'h-11 w-11' | 'h-9 w-9' }) {
-  return school?.hasBadge ? (
-    <img
-      src={apiUrl('/school/badge')}
-      alt=""
-      className={`${size} shrink-0 rounded-md bg-white object-contain p-1`}
-    />
-  ) : (
-    <div
-      aria-hidden="true"
-      className={`${size} flex shrink-0 items-center justify-center rounded-md bg-gold-300 font-display text-xl font-bold text-brand-950`}
-    >
-      {(school?.name ?? 'S')[0]}
-    </div>
-  );
-}
-
 function SampleReportCard({ school }: { school?: SchoolPublicInfo }) {
   return (
     <figure className="max-w-sm">
       <div className="rounded-sm bg-white px-6 pb-5 pt-5 text-stone-800">
         <div className="flex items-center gap-3 border-b-2 border-brand-900 pb-3">
-          <Crest school={school} size="h-9 w-9" />
+          <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} className="h-9 w-9" />
           <div className="font-doc leading-tight">
             <div className="text-base font-bold">{school?.name ?? 'Your school'}</div>
             <div className="text-sm text-stone-600">Student report card</div>
@@ -137,7 +121,7 @@ export default function Login() {
       {/* Branding panel */}
       <div className="hidden w-[46%] flex-col justify-between gap-8 bg-brand-900 px-12 py-9 text-white lg:flex xl:px-16">
         <div className="flex items-center gap-3">
-          <Crest school={school} size="h-11 w-11" />
+          <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} className="h-11 w-11" />
           <div className="min-w-0">
             <div className="font-display text-lg font-semibold leading-tight">{schoolName}</div>
             {school?.motto && <div className="text-sm text-brand-200">{school.motto}</div>}
@@ -162,7 +146,7 @@ export default function Login() {
         <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
           <div className="w-full max-w-md">
             <div className="mb-6 flex items-center gap-3 lg:hidden">
-              <Crest school={school} size="h-11 w-11" />
+              <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} className="h-11 w-11" />
               <div className="min-w-0">
                 <div className="font-display text-xl font-semibold leading-tight text-stone-900 dark:text-white">
                   {schoolName}

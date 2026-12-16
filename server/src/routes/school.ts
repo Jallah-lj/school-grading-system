@@ -47,6 +47,10 @@ schoolRouter.get(
     if (!s.badgeData) throw AppError.notFound('Badge');
     res.setHeader('Content-Type', s.badgeMime ?? 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=600');
+    // The web app may be hosted on a different domain from the API. Helmet's default
+    // (same-origin) makes browsers refuse to show the badge there, so this public
+    // image opts out. Every other response keeps the default.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.send(Buffer.from(s.badgeData));
   }),
 );

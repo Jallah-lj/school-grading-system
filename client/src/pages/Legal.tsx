@@ -1,7 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
 
 import { Icon } from '../components/Icon';
-import { api, apiUrl } from '../lib/api';
+import { SchoolBadge } from '../components/SchoolBadge';
+import { api } from '../lib/api';
 import { useQuery } from '../lib/useQuery';
 
 import type { SchoolPublicInfo } from '../lib/types';
@@ -116,13 +117,7 @@ export default function Legal() {
       <header className="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-6 py-4">
           <Link to="/login" className="flex items-center gap-2.5 text-stone-900 dark:text-white">
-            {school?.hasBadge ? (
-              <img src={apiUrl('/school/badge')} alt="" className="h-8 w-8 object-contain" />
-            ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">
-                {(school?.name ?? 'S')[0]}
-              </div>
-            )}
+            <SchoolBadge name={school?.name} hasBadge={school?.hasBadge} className="h-9 w-9" />
             <span className="font-semibold">{school?.name ?? 'School Grading System'}</span>
           </Link>
           <Link to="/login" className="btn-secondary px-3 py-1.5 text-xs">
