@@ -72,6 +72,13 @@ const NAV: NavItem[] = [
     section: 'Operations',
   },
   {
+    to: '/questions',
+    label: 'Questions',
+    icon: 'inbox',
+    roles: ['TEACHER', 'ADMIN'],
+    section: 'Operations',
+  },
+  {
     to: '/broadcast',
     label: 'Announcements',
     icon: 'megaphone',
@@ -368,7 +375,7 @@ function TabFace({
         <Icon name={icon} size={21} />
         {badge > 0 && (
           <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-gold-400 ring-2 ring-white dark:ring-stone-900">
-            <span className="sr-only">{badge} waiting for approval</span>
+            <span className="sr-only">{badge} waiting</span>
           </span>
         )}
       </span>
@@ -393,6 +400,11 @@ export function AppLayout() {
   const [signatureOpen, setSignatureOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [openQuestions, setOpenQuestions] = useState(0);
+  const waiting: Record<string, number> = {
+    '/approvals': pendingApprovals,
+    '/questions': openQuestions,
+  };
 
   const links = NAV.filter((n) => user && n.roles.includes(user.role));
   const [school, setSchool] = useState<SchoolPublicInfo | null>(null);
@@ -429,12 +441,34 @@ export function AppLayout() {
     };
   }, [user?.role, location.pathname]);
 
+  // Questions about marks waiting for this teacher (or any teacher, for admins).
+  useEffect(() => {
+    if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') return;
+    let cancelled = false;
+    const loadCount = () =>
+      api
+        .get<{ openCount: number }>('/mark-questions?status=open')
+        .then((r) => {
+          if (!cancelled) setOpenQuestions(r.data.openCount);
+        })
+        .catch(() => undefined);
+    void loadCount();
+    const timer = setInterval(loadCount, 60_000);
+    window.addEventListener('questions-changed', loadCount);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener('questions-changed', loadCount);
+    };
+  }, [user?.role]);
+
   // Dynamically update document title based on route and school context
   useEffect(() => {
     const titleMap: Record<string, string> = {
       '/': 'Dashboard',
       '/grade-entry': 'Grade entry',
       '/approvals': 'Approvals',
+      '/questions': 'Questions',
       '/students': 'Students',
       '/teachers': 'Teachers',
       '/parents': 'Parents',
@@ -484,12 +518,12 @@ export function AppLayout() {
                 >
                   <Icon name={n.icon} size={18} />
                   <span className="flex-1">{n.label}</span>
-                  {n.to === '/approvals' && pendingApprovals > 0 && (
+                  {(waiting[n.to] ?? 0) > 0 && (
                     <span
                       className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-gold-300 px-1.5 text-xs font-bold text-brand-950"
-                      title={`${pendingApprovals} submission(s) awaiting approval`}
+                      title={`${waiting[n.to]} waiting`}
                     >
-                      {pendingApprovals > 99 ? '99+' : pendingApprovals}
+                      {waiting[n.to]! > 99 ? '99+' : waiting[n.to]}
                     </span>
                   )}
                 </NavLink>
@@ -614,7 +648,7 @@ export function AppLayout() {
                 icon="menu"
                 label="More"
                 active={moreOpen || onMorePage}
-                badge={pendingApprovals}
+                badge={pendingApprovals + openQuestions}
               />
             </button>
           </div>
@@ -639,9 +673,9 @@ export function AppLayout() {
                   >
                     <Icon name={n.icon} size={22} />
                     {n.label}
-                    {n.to === '/approvals' && pendingApprovals > 0 && (
+                    {(waiting[n.to] ?? 0) > 0 && (
                       <span className="absolute right-2 top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold-300 px-1.5 text-xs font-bold text-brand-950">
-                        {pendingApprovals > 99 ? '99+' : pendingApprovals}
+                        {waiting[n.to]! > 99 ? '99+' : waiting[n.to]}
                       </span>
                     )}
                   </NavLink>

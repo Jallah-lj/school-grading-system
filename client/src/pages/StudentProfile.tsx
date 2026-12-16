@@ -307,7 +307,11 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
                 icon="book"
               />
             ) : (
-              <SubjectResults results={results.results} />
+              <SubjectResults
+                results={results.results}
+                studentId={id}
+                semesterId={results.semester.id}
+              />
             )}
           </div>
 

@@ -133,6 +133,7 @@ export interface GradeGrid {
 
 export interface SubjectResultRow {
   id: string;
+  subjectId: string;
   totalScore: number;
   percentage: number;
   letterGrade: string;

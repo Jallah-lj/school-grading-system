@@ -6,7 +6,7 @@ import { createSMSProvider } from './smsService';
 
 // Use string literal union to avoid dependency on generated Prisma client types
 // (avoids "Module has no exported member" when prisma generate hasn't run)
-type NotificationType = 'GRADES_PUBLISHED' | 'REPORT_CARD_AVAILABLE' | 'GRADE_CORRECTION' | 'ANNOUNCEMENT';
+type NotificationType = 'GRADES_PUBLISHED' | 'REPORT_CARD_AVAILABLE' | 'GRADE_CORRECTION' | 'ANNOUNCEMENT' | 'MARK_QUESTION';
 
 export async function notifyUsers(
   userIds: string[],

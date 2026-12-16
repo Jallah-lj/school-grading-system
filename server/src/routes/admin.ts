@@ -112,6 +112,7 @@ adminRouter.get(
       assignments: await prisma.teacherAssignment.findMany(),
       enrollments: await prisma.enrollment.findMany(),
       gradeEntries: await prisma.gradeEntry.findMany(),
+      markQuestions: await prisma.markQuestion.findMany(),
       gradeChanges: await prisma.gradeChange.findMany(),
       subjectResults: await prisma.subjectResult.findMany(),
       gpaRecords: await prisma.gPARecord.findMany(),

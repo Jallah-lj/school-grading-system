@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { logAudit } from '../lib/audit';
 import { AppError } from '../lib/errors';
+import { explainResult, round2 } from '../lib/grading';
 import {
   ah,
   getActiveSemester,
@@ -18,11 +19,16 @@ import {
   USER_SAFE_SELECT,
 } from '../lib/helpers';
 import { generateAdmissionNumber, withIdRetry } from '../lib/idgen';
+import { markOf } from '../lib/marks';
 import { hashPassword } from '../lib/password';
 import { prisma } from '../lib/prisma';
 import { parseSpreadsheetFile, spreadsheetUpload } from '../lib/spreadsheet';
 import { assertPasswordConfirmed, authenticate, authorize } from '../middleware/auth';
+import { assertCanViewStudent } from '../services/access.service';
 import { getSchoolContext } from '../services/school.service';
+
+/** Fewest results needed before a class average is shown to families. */
+const MIN_STUDENTS_FOR_AVERAGE = 5;
 
 export const studentsRouter = Router();
 studentsRouter.use(authenticate);
@@ -810,17 +816,7 @@ studentsRouter.get(
       req,
     );
 
-    const student = await prisma.studentProfile.findUnique({
-      where: { id: studentId },
-      select: { id: true, userId: true, parent: { select: { userId: true } } },
-    });
-    if (!student) throw AppError.notFound('Student');
-
-    const me = req.user!;
-    const isSelf = student.userId === me.id;
-    const isParent = student.parent?.userId === me.id;
-    const privileged = me.role === Role.ADMIN || me.role === Role.TEACHER;
-    if (!isSelf && !isParent && !privileged) throw AppError.forbidden();
+    const { staff: privileged } = await assertCanViewStudent(req.user!, studentId);
 
     const includeUnpublished = privileged && all === 'true';
     const semesterId = qsSemester ?? (await getActiveSemester()).id;
@@ -841,5 +837,108 @@ studentsRouter.get(
     ]);
 
     res.json({ semester, results, gpa });
+  }),
+);
+
+/**
+ * GET /api/students/:id/results/:subjectId/breakdown?semesterId=
+ * How one subject result was reached: each assessment, its weight and the points it
+ * added. Students and parents only ever see published marks.
+ */
+studentsRouter.get(
+  '/:id/results/:subjectId/breakdown',
+  ah(async (req, res) => {
+    const { id: studentId, subjectId } = req.params;
+    const { semesterId } = parseQuery(z.object({ semesterId: z.string() }), req);
+    const { staff } = await assertCanViewStudent(req.user!, studentId);
+
+    const result = await prisma.subjectResult.findUnique({
+      where: { studentId_subjectId_semesterId: { studentId, subjectId, semesterId } },
+      include: { semester: { select: { startDate: true } } },
+    });
+    if (!result || (!staff && !result.isPublished)) throw AppError.notFound('Result');
+
+    const [components, entries, previous, enrollment, questions] = await Promise.all([
+      prisma.assessmentComponent.findMany({ where: { subjectId } }),
+      prisma.gradeEntry.findMany({
+        where: {
+          studentId,
+          subjectId,
+          semesterId,
+          status: staff ? { in: ['APPROVED', 'PUBLISHED'] } : 'PUBLISHED',
+        },
+        select: { componentId: true, score: true, absence: true },
+      }),
+      prisma.subjectResult.findFirst({
+        where: {
+          studentId,
+          subjectId,
+          isPublished: true,
+          semester: { startDate: { lt: result.semester.startDate } },
+        },
+        orderBy: { semester: { startDate: 'desc' } },
+        select: { percentage: true, semester: { select: { name: true } } },
+      }),
+      prisma.enrollment.findUnique({
+        where: { studentId_semesterId: { studentId, semesterId } },
+        select: { classId: true },
+      }),
+      prisma.markQuestion.findMany({
+        where: { studentId, subjectId, semesterId },
+        orderBy: { askedAt: 'asc' },
+        select: {
+          id: true,
+          message: true,
+          askedByName: true,
+          askedAt: true,
+          reply: true,
+          repliedByName: true,
+          repliedAt: true,
+        },
+      }),
+    ]);
+
+    const classResults = enrollment
+      ? await prisma.subjectResult.aggregate({
+          where: {
+            subjectId,
+            semesterId,
+            isPublished: true,
+            student: { enrollments: { some: { classId: enrollment.classId, semesterId } } },
+          },
+          _avg: { percentage: true },
+          _count: { _all: true },
+        })
+      : null;
+
+    const marks = new Map(entries.map((e) => [e.componentId, e]));
+    const rows = explainResult(
+      components.map((c) => ({
+        id: c.id,
+        name: c.name,
+        type: c.type,
+        weight: c.weight,
+        maxScore: c.maxScore,
+        mark: markOf(marks.get(c.id)),
+      })),
+    );
+    // Weights edited after approval no longer add up to the stored result. Show the
+    // marks, but do not pretend the points explain it.
+    const addsUp =
+      Math.abs(rows.reduce((sum, r) => sum + (r.points ?? 0), 0) - result.percentage) < 0.1;
+
+    res.json({
+      percentage: result.percentage,
+      components: addsUp ? rows : rows.map((r) => ({ ...r, points: null, outOf: null })),
+      addsUp,
+      // An average over a handful of students would give away their marks.
+      classAverage:
+        classResults && classResults._count._all >= MIN_STUDENTS_FOR_AVERAGE
+          ? round2(classResults._avg.percentage ?? 0)
+          : null,
+      previous: previous ? { term: previous.semester.name, percentage: previous.percentage } : null,
+      questions,
+      canAsk: !staff && result.isPublished && !questions.some((q) => !q.repliedAt),
+    });
   }),
 );

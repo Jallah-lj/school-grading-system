@@ -173,7 +173,11 @@ export default function MyGrades() {
                 icon="book"
               />
             ) : (
-              <SubjectResults results={data.results} />
+              <SubjectResults
+                results={data.results}
+                studentId={studentId}
+                semesterId={data.semester.id}
+              />
             )}
           </section>
 
