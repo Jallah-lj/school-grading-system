@@ -32,7 +32,9 @@ export default function ResetPasswordCode() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const initialEmail = ((location.state as { email?: string } | null)?.email ?? '').toLowerCase().trim();
+  const initialEmail = ((location.state as { email?: string } | null)?.email ?? '')
+    .toLowerCase()
+    .trim();
 
   const {
     register,
@@ -70,17 +72,19 @@ export default function ResetPasswordCode() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="flex min-h-dvh dark:bg-stone-950">
       <div className="flex flex-1 flex-col items-center justify-center p-6">
         <div className="w-full max-w-md">
-          <div className="rounded-xl border border-stone-200 bg-white p-8 shadow-xl shadow-stone-900/5 dark:border-stone-800 dark:bg-stone-900 sm:p-10">
-            <h2 className="text-[26px] font-semibold font-display tracking-tight text-stone-900 dark:text-white">Set a new password</h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <div className="card p-5 sm:p-8">
+            <h2 className="text-[26px] font-semibold font-display tracking-tight text-stone-900 dark:text-white">
+              Set a new password
+            </h2>
+            <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
               Enter the verification code shown on the previous page, then choose a new password.
             </p>
 
             {done ? (
-              <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+              <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300">
                 <div className="flex items-start gap-2.5">
                   <Icon name="check-circle" size={16} className="mt-0.5 shrink-0" />
                   <div>
@@ -100,12 +104,14 @@ export default function ResetPasswordCode() {
 
                 <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5" noValidate>
                   <div>
-                    <label className="label" htmlFor="email">Email address</label>
+                    <label className="label" htmlFor="email">
+                      Email address
+                    </label>
                     <div className="relative">
                       <Icon
                         name="mail"
                         size={16}
-                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-500"
                       />
                       <input
                         id="email"
@@ -117,7 +123,7 @@ export default function ResetPasswordCode() {
                       />
                     </div>
                     {errors.email && (
-                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                         <Icon name="x-circle" size={13} />
                         {errors.email.message}
                       </p>
@@ -127,13 +133,15 @@ export default function ResetPasswordCode() {
                   <div>
                     <label className="label" htmlFor="code">
                       Verification code
-                      <span className="text-slate-400 font-normal ml-1">(from previous page)</span>
+                      <span className="text-stone-500 dark:text-stone-400 font-normal ml-1">
+                        (from previous page)
+                      </span>
                     </label>
                     <div className="relative">
                       <Icon
                         name="shield-check"
                         size={16}
-                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-500"
                       />
                       <input
                         id="code"
@@ -147,18 +155,20 @@ export default function ResetPasswordCode() {
                       />
                     </div>
                     {errors.code && (
-                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                         <Icon name="x-circle" size={13} />
                         {errors.code.message}
                       </p>
                     )}
-                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                    <p className="mt-1 text-xs text-stone-500 dark:text-stone-500">
                       Enter the 6-digit code displayed on the previous page.
                     </p>
                   </div>
 
                   <div>
-                    <label className="label" htmlFor="password">New password</label>
+                    <label className="label" htmlFor="password">
+                      New password
+                    </label>
                     <input
                       id="password"
                       type="password"
@@ -168,7 +178,7 @@ export default function ResetPasswordCode() {
                       {...register('password')}
                     />
                     {errors.password && (
-                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                         <Icon name="x-circle" size={13} />
                         {errors.password.message}
                       </p>
@@ -176,7 +186,9 @@ export default function ResetPasswordCode() {
                   </div>
 
                   <div>
-                    <label className="label" htmlFor="confirm">Confirm password</label>
+                    <label className="label" htmlFor="confirm">
+                      Confirm password
+                    </label>
                     <input
                       id="confirm"
                       type="password"
@@ -186,7 +198,7 @@ export default function ResetPasswordCode() {
                       {...register('confirm')}
                     />
                     {errors.confirm && (
-                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
+                      <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400">
                         <Icon name="x-circle" size={13} />
                         {errors.confirm.message}
                       </p>
@@ -211,7 +223,7 @@ export default function ResetPasswordCode() {
               </>
             )}
           </div>
-          <p className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
+          <p className="mt-6 text-center text-xs text-stone-500 dark:text-stone-500">
             © {new Date().getFullYear()} School Grading System. All rights reserved.
           </p>
         </div>

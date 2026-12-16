@@ -23,7 +23,7 @@ const SECTIONS = {
       },
       {
         h: '3. Acceptable use',
-        p: 'You agree not to misuse the system — including attempting to access data you are not authorised to see, tampering with grades or audit records, uploading malicious files, reverse-engineering the software, or using the platform for any unlawful purpose. Destructive actions (such as deleting students or teachers) may require step-up password confirmation and are permanently recorded in the audit log.',
+        p: 'You agree not to misuse the system, including attempting to access data you are not authorised to see, tampering with grades or audit records, uploading malicious files, reverse-engineering the software, or using the platform for any unlawful purpose. Destructive actions (such as deleting students or teachers) may require step-up password confirmation and are permanently recorded in the audit log.',
       },
       {
         h: '4. Accuracy of academic data',
@@ -52,10 +52,10 @@ const SECTIONS = {
     ],
   },
   privacy: {
-    title: 'Privacy Policy',
+    title: 'Privacy policy',
     updated: '1 August 2026',
     intro:
-      'This Privacy Policy explains what personal data the School Grading System processes, why it is processed, and the rights of students, parents, teachers and administrators.',
+      'This Privacy policy explains what personal data the School Grading System processes, why it is processed, and the rights of students, parents, teachers and administrators.',
     blocks: [
       {
         h: '1. Who is responsible',
@@ -75,7 +75,7 @@ const SECTIONS = {
       },
       {
         h: '5. Who can see your data',
-        p: 'Access is role-based. Students and parents see their own (or their children’s) published results. Teachers see classes and subjects they are assigned to. Administrators have broader access needed to run the school. Digital signatures appear only on report cards the signer is responsible for. Public QR verification reveals only the published report-card contents tied to a verification code — not passwords or private contact details.',
+        p: 'Access is role-based. Students and parents see their own (or their children’s) published results. Teachers see classes and subjects they are assigned to. Administrators have broader access needed to run the school. Digital signatures appear only on report cards the signer is responsible for. Public QR verification reveals only the published report-card contents tied to a verification code, not passwords or private contact details.',
       },
       {
         h: '6. Retention',
@@ -83,7 +83,7 @@ const SECTIONS = {
       },
       {
         h: '7. Security measures',
-        p: 'Passwords are hashed, sessions use short-lived access tokens with refresh rotation, destructive actions require password re-confirmation, and sensitive operations are written to an immutable audit log. Transport should always use HTTPS in production. No system is perfectly secure — report suspected incidents to your administrator promptly.',
+        p: 'Passwords are hashed, sessions use short-lived access tokens with refresh rotation, destructive actions require password re-confirmation, and sensitive operations are written to an immutable audit log. Transport should always use HTTPS in production. No system is perfectly secure, report suspected incidents to your administrator promptly.',
       },
       {
         h: '8. Your rights',
@@ -112,14 +112,14 @@ export default function Legal() {
   const year = new Date().getFullYear();
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-h-screen bg-stone-50 dark:bg-stone-950">
+      <header className="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-6 py-4">
-          <Link to="/login" className="flex items-center gap-2.5 text-slate-900 dark:text-white">
+          <Link to="/login" className="flex items-center gap-2.5 text-stone-900 dark:text-white">
             {school?.hasBadge ? (
               <img src={apiUrl('/school/badge')} alt="" className="h-8 w-8 object-contain" />
             ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">
                 {(school?.name ?? 'S')[0]}
               </div>
             )}
@@ -135,33 +135,37 @@ export default function Legal() {
         <div className="mb-6 flex gap-2">
           <Link
             to="/terms"
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${kind === 'terms' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'}`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${kind === 'terms' ? 'bg-brand-600 text-white' : 'bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-300 dark:ring-stone-700'}`}
           >
             Terms of Service
           </Link>
           <Link
             to="/privacy"
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${kind === 'privacy' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'}`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${kind === 'privacy' ? 'bg-brand-600 text-white' : 'bg-white text-stone-600 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-300 dark:ring-stone-700'}`}
           >
-            Privacy Policy
+            Privacy policy
           </Link>
         </div>
 
         <article className="card p-8 sm:p-10">
-          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-500">Legal</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-700 dark:text-brand-300">
+            Legal
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-900 dark:text-white">
             {doc.title}
           </h1>
-          <p className="mt-2 text-sm text-slate-400">Last updated {doc.updated}</p>
-          <p className="mt-6 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
+            Last updated {doc.updated}
+          </p>
+          <p className="mt-6 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
             {doc.intro}
           </p>
 
           <div className="mt-8 space-y-7">
             {doc.blocks.map((b) => (
               <section key={b.h}>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-white">{b.h}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                <h2 className="text-base font-semibold text-stone-900 dark:text-white">{b.h}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
                   {b.p}
                 </p>
               </section>
@@ -169,14 +173,14 @@ export default function Legal() {
           </div>
         </article>
 
-        <footer className="mt-8 text-center text-xs text-slate-400">
+        <footer className="mt-8 text-center text-xs text-stone-500 dark:text-stone-400">
           © {year} {school?.name ?? 'School Grading System'}. All rights reserved.
           {' · '}
-          <Link to="/terms" className="hover:text-indigo-500 hover:underline">
+          <Link to="/terms" className="hover:text-brand-500 hover:underline">
             Terms
           </Link>
           {' · '}
-          <Link to="/privacy" className="hover:text-indigo-500 hover:underline">
+          <Link to="/privacy" className="hover:text-brand-500 hover:underline">
             Privacy
           </Link>
         </footer>

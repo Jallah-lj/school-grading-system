@@ -1,19 +1,19 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Icon } from '../components/Icon';
+import { SubjectResults } from '../components/SubjectResults';
 import { useToast } from '../components/toast';
-import { Badge, EmptyState, Spinner, TableSkeleton } from '../components/ui';
+import { Badge, EmptyState, Spinner, Stat, StatStrip, TableSkeleton } from '../components/ui';
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
 import {
-  cx,
   downloadBlob,
   fmtDate,
-  gradeBadgeClass,
   initials,
   ordinal,
   statusBadgeClass,
+  statusLabel,
 } from '../lib/utils';
 
 import type { StudentResultsResponse } from '../lib/types';
@@ -110,7 +110,7 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center gap-3 text-slate-500">
+      <div className="flex min-h-[40vh] items-center justify-center gap-3 text-stone-500 dark:text-stone-400">
         <Spinner /> Loading profile…
       </div>
     );
@@ -144,131 +144,74 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
         <Icon name="arrow-left" size={15} /> {self ? 'Back to dashboard' : 'Back to students'}
       </button>
 
-      {/* Hero */}
-      <div className="card mb-6 overflow-hidden">
-        <div className="h-20 bg-brand-900 border-b border-amber-400" />
-        <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end gap-4">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-amber-400 text-2xl font-display font-bold text-brand-950 shadow-lg ring-4 ring-white dark:ring-stone-900">
-              {student.photoUrl ? (
-                <img
-                  src={student.photoUrl}
-                  alt=""
-                  className="h-full w-full rounded-2xl object-cover"
-                />
-              ) : (
-                initials(student.user.name)
-              )}
-            </div>
-            <div className="min-w-0 flex-1 pt-10 sm:pt-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  {student.user.name}
-                </h1>
-                <Badge
-                  className={
-                    student.user.isActive
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
-                  }
-                >
-                  {student.user.isActive ? 'Active' : 'Disabled'}
-                </Badge>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
-                <span className="font-mono text-xs font-semibold text-brand-700 dark:text-brand-400">
-                  {student.admissionNumber}
-                </span>
-                <span>·</span>
-                <span>{student.user.email}</span>
-                {student.classRoom && (
-                  <>
-                    <span>·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Icon name="graduation" size={13} />
-                      {student.classRoom.name} {student.classRoom.stream}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              {hasRole('ADMIN') && (
-                <Link to="/students" className="btn-secondary" state={{ editId: student.id }}>
-                  <Icon name="edit" size={14} /> Edit
-                </Link>
-              )}
-              <button className="btn-primary" onClick={() => void downloadTranscript()}>
-                <Icon name="download" size={14} /> Transcript PDF
-              </button>
-            </div>
+      <div className="mb-6 flex flex-wrap items-center gap-4">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-brand-700 font-display text-xl font-semibold text-white">
+          {student.photoUrl ? (
+            <img src={student.photoUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            initials(student.user.name)
+          )}
+        </div>
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900 dark:text-white">
+              {student.user.name}
+            </h1>
+            {!student.user.isActive && (
+              <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-400">
+                Account disabled
+              </Badge>
+            )}
           </div>
+          <p className="mt-0.5 text-sm text-stone-600 dark:text-stone-400">
+            {student.classRoom
+              ? `${student.classRoom.name} ${student.classRoom.stream}`
+              : 'No class assigned'}{' '}
+            · {student.admissionNumber}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {hasRole('ADMIN') && (
+            <Link to="/students" className="btn-secondary" state={{ editId: student.id }}>
+              <Icon name="edit" size={16} /> Edit
+            </Link>
+          )}
+          <button className="btn-primary" onClick={() => void downloadTranscript()}>
+            <Icon name="download" size={16} /> Transcript PDF
+          </button>
         </div>
       </div>
 
-      {/* KPI strip */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: 'Term GPA',
-            value: latestGpa ? latestGpa.gpa.toFixed(2) : '—',
-            hint: latestGpa ? `${latestGpa.semester.name}` : 'No results yet',
-            tone: 'brand' as const,
-            icon: 'award' as const,
-          },
-          {
-            label: 'Average',
-            value: latestGpa ? `${latestGpa.average.toFixed(1)}%` : '—',
-            hint: latestGpa ? `${latestGpa.totalCredits} credits` : undefined,
-            tone: 'sky' as const,
-            icon: 'bar-chart' as const,
-          },
-          {
-            label: 'Class position',
-            value: latestGpa?.position ? ordinal(latestGpa.position) : '—',
-            hint: latestGpa?.classSize ? `of ${latestGpa.classSize}` : undefined,
-            tone: 'emerald' as const,
-            icon: 'trending-up' as const,
-          },
-          {
-            label: 'Report cards',
-            value: String(student.reportCards.length),
-            hint: student.reportCards.filter((c) => c.status === 'PUBLISHED').length + ' published',
-            tone: 'amber' as const,
-            icon: 'file-text' as const,
-          },
-        ].map((s) => (
-          <div key={s.label} className="card flex items-center gap-4 p-4">
-            <div
-              className={cx(
-                'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
-                s.tone === 'brand' &&
-                  'bg-brand-100 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300',
-                s.tone === 'sky' && 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400',
-                s.tone === 'emerald' &&
-                  'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
-                s.tone === 'amber' &&
-                  'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
-              )}
-            >
-              <Icon name={s.icon} size={18} />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs text-slate-500 dark:text-slate-400">{s.label}</div>
-              <div className="text-xl font-bold text-slate-900 dark:text-white">{s.value}</div>
-              {s.hint && <div className="truncate text-xs text-slate-400">{s.hint}</div>}
-            </div>
-          </div>
-        ))}
+      <div className="mb-6">
+        <StatStrip>
+          <Stat
+            label="Average score"
+            value={latestGpa ? `${latestGpa.average.toFixed(1)}%` : '—'}
+            hint={latestGpa ? latestGpa.semester.name : 'No results yet'}
+          />
+          <Stat
+            label="Position in class"
+            value={latestGpa?.position ? ordinal(latestGpa.position) : '—'}
+            hint={latestGpa?.classSize ? `of ${latestGpa.classSize} students` : undefined}
+          />
+          <Stat
+            label="GPA"
+            value={latestGpa ? latestGpa.gpa.toFixed(2) : '—'}
+            hint={latestGpa ? `${latestGpa.totalCredits} credits` : undefined}
+          />
+          <Stat
+            label="Report cards"
+            value={student.reportCards.length}
+            hint={`${student.reportCards.filter((c) => c.status === 'PUBLISHED').length} published`}
+          />
+        </StatStrip>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left column — personal details */}
-        <div className="space-y-6 lg:col-span-1">
+        <div className="space-y-6 order-2 min-w-0 lg:col-span-1">
           <div className="card p-5">
-            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              <Icon name="users" size={14} /> Personal details
-            </h2>
+            <h2 className="card-title mb-3">Personal details</h2>
             <dl className="space-y-3 text-sm">
               {[
                 ['Full name', student.user.name],
@@ -280,7 +223,7 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
                   'Class',
                   student.classRoom
                     ? `${student.classRoom.name} ${student.classRoom.stream}`
-                    : '— Unassigned —',
+                    : 'Unassigned',
                 ],
                 ['Address', student.address || '—'],
                 ['Guardian phone', student.guardianPhone || '—'],
@@ -289,10 +232,10 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 dark:border-slate-800"
+                  className="flex justify-between gap-3 border-b border-stone-100 pb-2 last:border-0 dark:border-stone-800"
                 >
-                  <dt className="text-slate-400">{label}</dt>
-                  <dd className="text-right font-medium text-slate-800 dark:text-slate-200">
+                  <dt className="text-stone-500 dark:text-stone-400">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium text-stone-800 dark:text-stone-200">
                     {value}
                   </dd>
                 </div>
@@ -302,34 +245,34 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
 
           {student.parent && (
             <div className="card p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                <Icon name="users" size={14} /> Parent / guardian
-              </h2>
-              <div className="font-medium text-slate-900 dark:text-white">
+              <h2 className="card-title mb-3">Parent / guardian</h2>
+              <div className="font-medium text-stone-900 dark:text-white">
                 {student.parent.user.name}
               </div>
-              <div className="mt-1 text-sm text-slate-500">{student.parent.user.email}</div>
+              <div className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                {student.parent.user.email}
+              </div>
               {student.parent.user.phone && (
-                <div className="mt-1 text-sm text-slate-500">{student.parent.user.phone}</div>
+                <div className="mt-1 text-sm text-stone-500 dark:text-stone-400">
+                  {student.parent.user.phone}
+                </div>
               )}
             </div>
           )}
 
           {student.enrollments.length > 0 && (
             <div className="card p-5">
-              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                <Icon name="book-open" size={14} /> Enrolment history
-              </h2>
+              <h2 className="card-title mb-3">Enrolment history</h2>
               <ul className="space-y-2">
                 {student.enrollments.map((e) => (
                   <li
                     key={e.id}
-                    className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60"
+                    className="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2 text-sm dark:bg-stone-800/60"
                   >
                     <span className="font-medium">
                       {e.classRoom.name} {e.classRoom.stream}
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-stone-500 dark:text-stone-400">
                       {e.semester.name} · {e.semester.academicYear.name}
                     </span>
                   </li>
@@ -340,13 +283,13 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
         </div>
 
         {/* Right column — academics */}
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <div className="card overflow-hidden">
-            <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-              <h2 className="font-semibold text-slate-900 dark:text-white">
+            <div className="border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
+              <h2 className="font-semibold text-stone-900 dark:text-white">
                 Current term results
                 {results?.semester && (
-                  <span className="ml-2 text-sm font-normal text-slate-400">
+                  <span className="ml-2 text-sm font-normal text-stone-500 dark:text-stone-400">
                     {results.semester.name}
                     {results.semester.academicYear
                       ? ` · ${results.semester.academicYear.name}`
@@ -364,42 +307,13 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
                 icon="book"
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr>
-                      <th className="th">Code</th>
-                      <th className="th">Subject</th>
-                      <th className="th text-right">Score</th>
-                      <th className="th text-center">Grade</th>
-                      <th className="th text-center">Point</th>
-                      <th className="th text-center">Rank</th>
-                      <th className="th">Remark</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {results.results.map((r) => (
-                      <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="td font-mono text-xs font-semibold">{r.subject.code}</td>
-                        <td className="td font-medium">{r.subject.name}</td>
-                        <td className="td text-right font-semibold">{r.percentage.toFixed(1)}%</td>
-                        <td className="td text-center">
-                          <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                        </td>
-                        <td className="td text-center">{r.gradePoint.toFixed(1)}</td>
-                        <td className="td text-center">{ordinal(r.position)}</td>
-                        <td className="td text-slate-500">{r.remark}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SubjectResults results={results.results} />
             )}
           </div>
 
           {student.gpaRecords.length > 0 && (
             <div className="card overflow-hidden">
-              <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+              <div className="border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
                 <h2 className="font-semibold">GPA history</h2>
               </div>
               <div className="overflow-x-auto">
@@ -416,9 +330,11 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
                   </thead>
                   <tbody>
                     {student.gpaRecords.map((g) => (
-                      <tr key={g.id} className="border-t border-slate-100 dark:border-slate-800">
+                      <tr key={g.id} className="border-t border-stone-100 dark:border-stone-800">
                         <td className="td font-medium">{g.semester.name}</td>
-                        <td className="td text-slate-500">{g.semester.academicYear.name}</td>
+                        <td className="td text-stone-500 dark:text-stone-400">
+                          {g.semester.academicYear.name}
+                        </td>
                         <td className="td text-right font-bold text-brand-700 dark:text-brand-300">
                           {g.gpa.toFixed(2)}
                         </td>
@@ -437,10 +353,10 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
 
           {student.reportCards.length > 0 && (
             <div className="card overflow-hidden">
-              <div className="border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+              <div className="border-b border-stone-200 px-5 py-3.5 dark:border-stone-800">
                 <h2 className="font-semibold">Report cards</h2>
               </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-stone-100 dark:divide-stone-800">
                 {student.reportCards.map((c) => (
                   <div
                     key={c.id}
@@ -450,13 +366,13 @@ export default function StudentProfile({ profileId, self = false }: StudentProfi
                       <div className="font-medium">
                         {c.semester.name} · {c.semester.academicYear.name}
                       </div>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-stone-500 dark:text-stone-400">
                         {c.publishedAt ? `Published ${fmtDate(c.publishedAt)}` : 'Not published'} ·{' '}
                         {c.verificationCode}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge className={statusBadgeClass(c.status)}>{c.status}</Badge>
+                      <Badge className={statusBadgeClass(c.status)}>{statusLabel(c.status)}</Badge>
                       <Link
                         to={`/verify/${c.verificationCode}`}
                         target="_blank"

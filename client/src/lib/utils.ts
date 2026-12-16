@@ -4,22 +4,26 @@ export const cx = (...args: ClassValue[]) => clsx(...args);
 
 export const gradeBadgeClass = (letter: string): string =>
   letter.startsWith('A')
-    ? 'bg-brand-100 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300'
+    ? 'bg-brand-700 text-white dark:bg-brand-300 dark:text-brand-950'
     : letter.startsWith('B')
-      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+      ? 'bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400'
       : letter === 'C'
-        ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
-        : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400';
+        ? 'bg-gold-200/70 text-amber-900 dark:bg-amber-500/15 dark:text-amber-400'
+        : 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-400';
 
 export const statusBadgeClass = (status: string): string =>
   ({
     DRAFT: 'bg-stone-200 text-stone-700 dark:bg-stone-700 dark:text-stone-200',
-    SUBMITTED: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
+    SUBMITTED: 'bg-gold-200/70 text-amber-900 dark:bg-amber-500/15 dark:text-amber-400',
     APPROVED: 'bg-brand-100 text-brand-800 dark:bg-brand-500/15 dark:text-brand-300',
-    PUBLISHED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
+    PUBLISHED: 'bg-emerald-700/15 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-400',
     GENERATED: 'bg-moss-100 text-moss-800 dark:bg-moss-500/15 dark:text-moss-300',
     EMPTY: 'bg-stone-200 text-stone-600 dark:bg-stone-700 dark:text-stone-300',
   })[status] ?? 'bg-stone-200 text-stone-700';
+
+/** "PUBLISHED" → "Published" for display. */
+export const statusLabel = (status: string): string =>
+  status === 'EMPTY' ? 'Not started' : status.charAt(0) + status.slice(1).toLowerCase();
 
 export const fmtDate = (iso?: string | null): string =>
   iso

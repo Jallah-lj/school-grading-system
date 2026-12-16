@@ -18,7 +18,7 @@ export interface MarksImportContext {
   semesterLabel: string;
 }
 
-/** Bulk marks import for the Grade Entry grid (teacher speed-up). */
+/** Bulk marks import for the Grade entry grid (teacher speed-up). */
 export function MarksImportModal({
   open,
   onClose,
@@ -75,18 +75,18 @@ export function MarksImportModal({
       if (data.applied > 0) {
         toast(
           'success',
-          `Applied ${data.applied} mark${data.applied === 1 ? '' : 's'} — review the grid, then submit`,
+          `Applied ${data.applied} mark${data.applied === 1 ? '' : 's'}. Review the grid, then submit`,
         );
         onImported();
       }
       if (data.failed > 0) {
         toast(
           'error',
-          `${data.failed} cell${data.failed === 1 ? '' : 's'} rejected — see actionable reasons below`,
+          `${data.failed} cell${data.failed === 1 ? '' : 's'} rejected. See the reasons below`,
         );
       }
       if (data.applied === 0 && data.failed === 0) {
-        toast('info', 'No new marks found — blank cells keep existing values');
+        toast('info', 'No new marks found. Blank cells keep existing values');
       }
     } catch (err) {
       const msg = apiError(err);
@@ -108,23 +108,23 @@ export function MarksImportModal({
       {!result ? (
         <div className="space-y-4">
           {ctx && (
-            <div className="rounded-xl bg-brand-50 px-4 py-2.5 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
-              <Icon name="book-open" size={15} /> {ctx.classLabel} — {ctx.subjectLabel} ·{' '}
+            <div className="rounded-lg bg-brand-50 px-4 py-2.5 text-sm text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+              <Icon name="book-open" size={15} /> {ctx.classLabel} · {ctx.subjectLabel} ·{' '}
               {ctx.semesterLabel}
             </div>
           )}
-          <ol className="list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <ol className="list-inside list-decimal space-y-1.5 text-sm text-stone-600 dark:text-stone-300">
             <li>
-              Download the template — it is <strong>pre-filled with the class roster</strong>{' '}
+              Download the template. It is <strong>pre-filled with the class roster</strong>{' '}
               (admission no + name) and any marks already entered.
             </li>
             <li>
               Type marks into the component columns.{' '}
               <strong>Blank cells keep what is already in the system.</strong>
             </li>
-            <li>Upload the file here — valid marks land straight in the grid as a draft.</li>
+            <li>Upload the file here. Valid marks land straight in the grid as a draft.</li>
           </ol>
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-slate-300 p-4 dark:border-slate-700">
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-stone-300 p-4 dark:border-stone-700">
             <input
               ref={inputRef}
               type="file"
@@ -139,14 +139,14 @@ export function MarksImportModal({
               <Icon name="folder" size={15} /> Choose file…
             </button>
             {file && (
-              <span className="truncate text-sm text-slate-500 dark:text-slate-400">
+              <span className="truncate text-sm text-stone-500 dark:text-stone-400">
                 {file.name} · {(file.size / 1024).toFixed(0)} KB
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-400">
-            Formats: .xlsx or .csv · locked grids (approved/published) are protected — ask an admin
-            to unlock first.
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Formats: .xlsx or .csv · locked grids (approved/published) are protected, so ask an
+            admin to unlock first.
           </p>
           <div className="flex justify-end gap-2">
             <button className="btn-secondary" onClick={onClose}>
@@ -171,7 +171,7 @@ export function MarksImportModal({
         <div className="space-y-5">
           <div
             className={cx(
-              'flex items-center gap-3 rounded-xl p-3 text-sm',
+              'flex items-center gap-3 rounded-lg p-3 text-sm',
               result.failed === 0
                 ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
                 : 'border border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
@@ -190,9 +190,9 @@ export function MarksImportModal({
           {result.errors.length > 0 && (
             <div>
               <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-rose-600 dark:text-rose-400">
-                <Icon name="warning" size={15} /> Rejected cells — how to fix
+                <Icon name="warning" size={15} /> Rejected cells: how to fix
               </h3>
-              <div className="max-h-56 overflow-y-auto rounded-xl border border-rose-200 dark:border-rose-500/30">
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-rose-200 dark:border-rose-500/30">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-rose-50 dark:bg-rose-950/40">
                     <tr>
@@ -216,7 +216,7 @@ export function MarksImportModal({
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
                 Tip: scores must be numbers within each component&apos;s max. Blank cells keep
                 existing marks. Use the pre-filled template so admission numbers match the roster.
               </p>

@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 
 import { Icon } from '../components/Icon';
-import { RoleCard, Spinner } from '../components/ui';
+import { Spinner } from '../components/ui';
 import { api, apiError, apiUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
@@ -18,12 +18,89 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-const FEATURES = [
-  'Teachers enter and submit marks for the classes they teach.',
-  'Students and parents view published results, GPA and class position.',
-  'Admins approve results and publish official report cards.',
-  'Every report card carries a QR code that anyone can verify.',
+/** Illustration only: shows visitors what a published card looks like. */
+const SAMPLE_MARKS = [
+  { subject: 'Mathematics', score: '81.4', grade: 'A' },
+  { subject: 'Kinyarwanda', score: '76.9', grade: 'B' },
+  { subject: 'Physics', score: '62.2', grade: 'C' },
+  { subject: 'History', score: '73.5', grade: 'B' },
 ];
+
+function Crest({ school, size }: { school?: SchoolPublicInfo; size: 'h-11 w-11' | 'h-9 w-9' }) {
+  return school?.hasBadge ? (
+    <img
+      src={apiUrl('/school/badge')}
+      alt=""
+      className={`${size} shrink-0 rounded-md bg-white object-contain p-1`}
+    />
+  ) : (
+    <div
+      aria-hidden="true"
+      className={`${size} flex shrink-0 items-center justify-center rounded-md bg-gold-300 font-display text-xl font-bold text-brand-950`}
+    >
+      {(school?.name ?? 'S')[0]}
+    </div>
+  );
+}
+
+function SampleReportCard({ school }: { school?: SchoolPublicInfo }) {
+  return (
+    <figure className="max-w-sm">
+      <div className="rounded-sm bg-white px-6 pb-5 pt-5 text-stone-800">
+        <div className="flex items-center gap-3 border-b-2 border-brand-900 pb-3">
+          <Crest school={school} size="h-9 w-9" />
+          <div className="font-doc leading-tight">
+            <div className="text-base font-bold">{school?.name ?? 'Your school'}</div>
+            <div className="text-sm text-stone-600">Student report card</div>
+          </div>
+        </div>
+        <table className="mt-2 w-full text-sm">
+          <tbody>
+            {SAMPLE_MARKS.map((m) => (
+              <tr key={m.subject} className="border-b border-stone-200">
+                <td className="py-1.5">{m.subject}</td>
+                <td className="py-1.5 text-right">{m.score}%</td>
+                <td className="w-10 py-1.5 text-right font-bold">{m.grade}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-3 flex items-end justify-between">
+          <div>
+            <div className="text-sm text-stone-600">Position in class</div>
+            <div className="font-doc text-2xl font-bold leading-tight">4th of 31</div>
+          </div>
+          <Icon name="qr" size={44} />
+        </div>
+      </div>
+      <figcaption className="mt-3 text-sm text-brand-200">
+        Sample card. Scan the code on a real one to confirm the school issued it.
+      </figcaption>
+    </figure>
+  );
+}
+
+function LegalLinks({ className }: { className?: string }) {
+  return (
+    <span className={`flex gap-4 ${className ?? ''}`}>
+      <Link to="/terms" className="hover:underline">
+        Terms
+      </Link>
+      <Link to="/privacy" className="hover:underline">
+        Privacy
+      </Link>
+    </span>
+  );
+}
+
+function FieldError({ id, children }: { id: string; children?: string }) {
+  if (!children) return null;
+  return (
+    <p id={id} className="mt-1.5 text-sm font-medium text-rose-700 dark:text-rose-400">
+      {children}
+    </p>
+  );
+}
 
 export default function Login() {
   const { login } = useAuth();
@@ -52,145 +129,64 @@ export default function Login() {
     }
   };
 
-  const copyrightYear = new Date().getFullYear();
-  const schoolYearLabel = school?.academicYear ? `Academic Year ${school.academicYear}` : null;
+  const copyright = `© ${new Date().getFullYear()} ${school?.name ?? 'School Grading System'}`;
   const schoolName = school?.name ?? 'School Grading System';
 
   return (
-    <div className="flex min-h-screen bg-stone-100 dark:bg-stone-950">
+    <div className="flex min-h-dvh">
       {/* Branding panel */}
-      <div className="relative hidden w-1/2 flex-col justify-between border-r border-white/10 bg-brand-950 p-12 text-white lg:flex">
-        {/* Header */}
-        <div className="relative z-10 flex items-center gap-4">
-          {school?.hasBadge ? (
-            <img
-              src={apiUrl('/school/badge')}
-              alt="School badge"
-              className="h-12 w-12 rounded-xl bg-white/95 object-contain p-1 shadow-lg shadow-black/20 ring-1 ring-white/25"
-            />
-          ) : (
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-300 to-amber-500 font-display text-xl font-bold text-brand-950 shadow-lg shadow-black/20 ring-1 ring-white/25">
-              {schoolName[0]}
-            </div>
-          )}
+      <div className="hidden w-[46%] flex-col justify-between gap-8 bg-brand-900 px-12 py-9 text-white lg:flex xl:px-16">
+        <div className="flex items-center gap-3">
+          <Crest school={school} size="h-11 w-11" />
           <div className="min-w-0">
-            <span className="block truncate text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300/90">
-              Student &amp; staff portal
-            </span>
-            <span className="block truncate font-display text-xl font-semibold leading-tight">
-              {schoolName}
-            </span>
-            {school?.motto && (
-              <span className="mt-0.5 block truncate text-xs italic text-brand-200/80">
-                “{school.motto}”
-              </span>
-            )}
+            <div className="font-display text-lg font-semibold leading-tight">{schoolName}</div>
+            {school?.motto && <div className="text-sm text-brand-200">{school.motto}</div>}
           </div>
         </div>
 
-        {/* Pitch */}
-        <div className="relative z-10 max-w-md">
-          <h1 className="font-display text-[42px] font-semibold leading-[1.1] tracking-tight">
-            Grades, report cards and announcements — in one place.
-          </h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-brand-100/85">
-            Teachers enter marks for their classes. Students and parents see published results,
-            GPA and report cards as soon as they are out.
+        <div>
+          <p className="mb-7 max-w-md text-balance font-display text-3xl font-semibold leading-tight tracking-tight">
+            Marks, results and report cards for our school
           </p>
-          <div className="mt-8 grid gap-2.5">
-            <RoleCard
-              role="parent"
-              description="Monitor academic progress, attendance and communication."
-            />
-            <RoleCard
-              role="student"
-              description="Access courses, assignments, grades and academic information."
-            />
-            <RoleCard
-              role="teacher"
-              description="Manage classes, assignments, attendance and student performance."
-            />
-          </div>
-          <ul className="mt-6 space-y-2 text-sm text-brand-100/80">
-            {FEATURES.map((f) => (
-              <li key={f} className="flex items-start gap-2.5">
-                <Icon name="check-circle" size={16} className="mt-0.5 shrink-0 text-amber-300" />
-                <span>{f}</span>
-              </li>
-            ))}
-          </ul>
+          <SampleReportCard school={school} />
         </div>
 
-        {/* Footer */}
-        <footer className="relative z-10 border-t border-white/10 pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-brand-200/80">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {schoolYearLabel && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-300/10 px-2.5 py-1 font-semibold text-amber-200 ring-1 ring-amber-300/25">
-                  <Icon name="calendar" size={12} />
-                  {schoolYearLabel}
-                </span>
-              )}
-              <span>For students, parents and staff</span>
-            </div>
-            <div className="flex flex-col items-end gap-1 text-brand-200/60">
-              <span>
-                © {copyrightYear} {schoolName}. All rights reserved.
-              </span>
-              <span className="flex gap-2">
-                <Link to="/terms" className="hover:text-white hover:underline">
-                  Terms
-                </Link>
-                <span>·</span>
-                <Link to="/privacy" className="hover:text-white hover:underline">
-                  Privacy
-                </Link>
-              </span>
-            </div>
-          </div>
+        <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-sm text-brand-200">
+          <span>{copyright}</span>
+          <LegalLinks />
         </footer>
       </div>
 
       {/* Form panel */}
-      <div className="flex flex-1 flex-col">
-        <div className="flex flex-1 items-center justify-center p-6">
+      <main className="flex flex-1 flex-col">
+        <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
           <div className="w-full max-w-md">
-            {/* Mobile / narrow header */}
             <div className="mb-6 flex items-center gap-3 lg:hidden">
-              {school?.hasBadge && (
-                <img
-                  src={apiUrl('/school/badge')}
-                  alt=""
-                  className="h-9 w-9 rounded-lg bg-white object-contain p-0.5 ring-1 ring-stone-200 dark:ring-stone-700"
-                />
-              )}
+              <Crest school={school} size="h-11 w-11" />
               <div className="min-w-0">
-                <div className="truncate font-display text-xl font-semibold tracking-tight text-stone-900 dark:text-white">
+                <div className="font-display text-xl font-semibold leading-tight text-stone-900 dark:text-white">
                   {schoolName}
                 </div>
                 {school?.motto && (
-                  <div className="mt-0.5 truncate text-xs italic text-stone-500 dark:text-stone-400">
-                    “{school.motto}”
-                  </div>
+                  <div className="text-sm text-stone-600 dark:text-stone-400">{school.motto}</div>
                 )}
               </div>
             </div>
 
-            {/* Sign-in card */}
-            <div className="rounded-xl border border-stone-200 bg-white p-8 shadow-xl shadow-stone-900/5 dark:border-stone-800 dark:bg-stone-900 sm:p-10">
-              <h2 className="font-display text-[26px] font-semibold tracking-tight text-stone-900 dark:text-white">
+            <div className="card p-5 sm:p-8">
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900 dark:text-white">
                 Sign in
-              </h2>
-              <p className="mt-1.5 text-sm text-stone-500 dark:text-stone-400">
-                Enter the email and password issued by your school.
+              </h1>
+              <p className="mt-1.5 text-sm text-stone-600 dark:text-stone-400">
+                Use the email and password your school gave you.
               </p>
 
               {error && (
                 <div
                   role="alert"
-                  className="mt-5 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-300"
+                  className="mt-5 flex items-start gap-2.5 rounded-md border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300"
                 >
-                  <Icon name="x-circle" size={16} className="mt-0.5 shrink-0" />
+                  <Icon name="warning" size={16} className="mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
@@ -200,27 +196,17 @@ export default function Login() {
                   <label className="label" htmlFor="email">
                     Email address
                   </label>
-                  <div className="relative">
-                    <Icon
-                      name="mail"
-                      size={16}
-                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 dark:text-stone-500"
-                    />
-                    <input
-                      id="email"
-                      type="email"
-                      className="input pl-10"
-                      placeholder="you@school.rw"
-                      autoComplete="email"
-                      {...register('email')}
-                    />
-                  </div>
-                  {errors.email && (
-                    <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
-                      <Icon name="x-circle" size={13} />
-                      {errors.email.message}
-                    </p>
-                  )}
+                  <input
+                    id="email"
+                    type="email"
+                    className="input"
+                    placeholder="you@school.rw"
+                    autoComplete="email"
+                    aria-invalid={!!errors.email}
+                    aria-describedby="email-error"
+                    {...register('email')}
+                  />
+                  <FieldError id="email-error">{errors.email?.message}</FieldError>
                 </div>
 
                 <div>
@@ -228,17 +214,13 @@ export default function Login() {
                     Password
                   </label>
                   <div className="relative">
-                    <Icon
-                      name="lock"
-                      size={16}
-                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 dark:text-stone-500"
-                    />
                     <input
                       id="password"
                       type={showPassword ? 'text' : 'password'}
-                      className="input pl-10 pr-11"
-                      placeholder="••••••••"
+                      className="input pr-12"
                       autoComplete="current-password"
+                      aria-invalid={!!errors.password}
+                      aria-describedby="password-error"
                       {...register('password')}
                     />
                     <button
@@ -246,78 +228,44 @@ export default function Login() {
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       title={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-600/40 dark:hover:bg-stone-800 dark:hover:text-stone-300"
+                      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-200"
                     >
-                      <Icon name={showPassword ? 'eye-off' : 'eye'} size={16} />
+                      <Icon name={showPassword ? 'eye-off' : 'eye'} size={18} />
                     </button>
                   </div>
-                  {errors.password && (
-                    <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-500">
-                      <Icon name="x-circle" size={13} />
-                      {errors.password.message}
-                    </p>
-                  )}
+                  <FieldError id="password-error">{errors.password?.message}</FieldError>
                 </div>
 
-                <button
-                  type="submit"
-                  className="btn-primary w-full py-2.5 text-sm font-semibold"
-                  disabled={isSubmitting}
-                >
+                <button type="submit" className="btn-primary w-full" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
-                      <Spinner className="h-4 w-4 animate-spin text-white" />
+                      <Spinner className="text-white" />
                       Signing in…
                     </>
                   ) : (
-                    <>
-                      Sign in
-                      <Icon name="arrow-right" size={16} />
-                    </>
+                    'Sign in'
                   )}
                 </button>
               </form>
             </div>
 
-            {/* Help */}
-            <div className="mt-4 flex items-center justify-between">
+            <p className="mt-5 text-sm text-stone-600 dark:text-stone-400">
               <Link
                 to="/forgot-password"
-                className="text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline dark:text-brand-300 dark:hover:text-brand-200"
+                className="font-semibold text-brand-700 hover:underline dark:text-brand-300"
               >
                 Forgot your password?
-              </Link>
-              <span className="flex items-center gap-1.5 text-xs text-stone-400 dark:text-stone-500">
-                <Icon name="corner-up-left" size={13} />
-                Trouble signing in? Contact your school administrator.
-              </span>
-            </div>
+              </Link>{' '}
+              For a new account, ask the school office.
+            </p>
           </div>
         </div>
 
-        {/* Mobile / narrow footer */}
-        <footer className="border-t border-stone-200 px-6 py-4 text-center text-xs text-stone-400 dark:border-stone-800 lg:hidden">
-          <div className="flex flex-col items-center gap-1.5 sm:flex-row sm:justify-center sm:gap-3">
-            {schoolYearLabel && (
-              <span className="font-medium text-stone-500 dark:text-stone-400">
-                {schoolYearLabel}
-              </span>
-            )}
-            <span>
-              © {copyrightYear} {schoolName}. All rights reserved.
-            </span>
-          </div>
-          <div className="mt-1.5 flex justify-center gap-2">
-            <Link to="/terms" className="hover:text-brand-700 hover:underline">
-              Terms
-            </Link>
-            <span>·</span>
-            <Link to="/privacy" className="hover:text-brand-700 hover:underline">
-              Privacy
-            </Link>
-          </div>
+        <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-4 text-sm text-stone-600 sm:px-6 dark:text-stone-400 lg:hidden">
+          <span>{copyright}</span>
+          <LegalLinks />
         </footer>
-      </div>
+      </main>
     </div>
   );
 }

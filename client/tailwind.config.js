@@ -37,6 +37,21 @@ const moss = {
   950: '#191f13',
 };
 
+/** Muted school gold. Used sparingly: the active page, the crest, key figures. */
+const gold = {
+  50: '#fbf7ec',
+  100: '#f5ebcf',
+  200: '#ead69f',
+  300: '#dcbd6b',
+  400: '#cba648',
+  500: '#b8933d',
+  600: '#967431',
+  700: '#775a2a',
+  800: '#634a28',
+  900: '#543f26',
+  950: '#302213',
+};
+
 const warm = {
   50: '#fafaf9',
   100: '#f5f5f4',
@@ -57,13 +72,20 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Public Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['Georgia', 'Cambria', '"Times New Roman"', 'serif'],
+        sans: [
+          '"Public Sans Variable"',
+          '"Public Sans"',
+          'ui-sans-serif',
+          'system-ui',
+          'sans-serif',
+        ],
+        display: ['"Bitter Variable"', 'Georgia', 'Cambria', '"Times New Roman"', 'serif'],
         doc: ['"Times New Roman"', 'Times', 'ui-serif', 'serif'],
       },
       colors: {
         brand: pine,
         moss,
+        gold,
         slate: warm,
         indigo: pine,
         violet: pine,

@@ -8,7 +8,7 @@ import { Badge, EmptyState, Modal, PageHeader, TableSkeleton } from '../componen
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
-import { downloadBlob, fmtDate, statusBadgeClass } from '../lib/utils';
+import { downloadBlob, fmtDate, statusBadgeClass, statusLabel } from '../lib/utils';
 
 import type { AcademicYear, ClassRoom, ReportCardListItem } from '../lib/types';
 
@@ -20,7 +20,6 @@ function AdminReportCards() {
   const [teacherRemarks, setTeacherRemarks] = useState('');
   const [principalRemarks, setPrincipalRemarks] = useState('');
   const [publishAllOpen, setPublishAllOpen] = useState(false);
-  const [mobileAction, setMobileAction] = useState<'generate' | 'publish' | 'csv'>('generate');
   const [busy, setBusy] = useState(false);
 
   const { data: year } = useQuery(
@@ -61,7 +60,7 @@ function AdminReportCards() {
       );
       toast(
         'success',
-        `Generated ${res.generated} report cards${res.skipped ? ` (${res.skipped} skipped — approve grades first)` : ''}`,
+        `Generated ${res.generated} report cards${res.skipped ? ` (${res.skipped} skipped, approve grades first)` : ''}`,
       );
       void refetch();
     } catch (err) {
@@ -134,24 +133,15 @@ function AdminReportCards() {
     }
   };
 
-  const runMobileAction = () => {
-    if (mobileAction === 'generate') {
-      void generate();
-      return;
-    }
-    if (mobileAction === 'publish') {
-      setPublishAllOpen(true);
-      return;
-    }
-    void downloadClassCsv();
-  };
-
   return (
     <div className="space-y-4">
       <div className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <label className="label">Term</label>
+          <label className="label" htmlFor="reportcards-f1">
+            Term
+          </label>
           <select
+            id="reportcards-f1"
             className="input"
             value={semesterId}
             onChange={(e) => setSemesterId(e.target.value)}
@@ -166,8 +156,15 @@ function AdminReportCards() {
           </select>
         </div>
         <div>
-          <label className="label">Class</label>
-          <select className="input" value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <label className="label" htmlFor="reportcards-f2">
+            Class
+          </label>
+          <select
+            id="reportcards-f2"
+            className="input"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+          >
             <option value="">Select class…</option>
             {classes?.data.map((c) => (
               <option key={c.id} value={c.id}>
@@ -177,69 +174,52 @@ function AdminReportCards() {
           </select>
         </div>
         <div className="sm:col-span-2">
-          <div className="grid gap-2 sm:hidden">
-            <div>
-              <label className="label">Function</label>
-              <select
-                className="input"
-                value={mobileAction}
-                onChange={(e) => setMobileAction(e.target.value as typeof mobileAction)}
-              >
-                <option value="generate">Generate Cards</option>
-                <option value="publish">Publish All</option>
-                <option value="csv">Download Class CSV</option>
-              </select>
-            </div>
+          <div className="flex h-full flex-wrap items-end gap-2 [&>button]:max-sm:flex-1">
             <button
-              className="btn-primary w-full"
-              onClick={runMobileAction}
-              disabled={!ready || (mobileAction === 'generate' && busy)}
+              className="btn-primary"
+              onClick={() => void generate()}
+              disabled={!ready || busy}
             >
-              <Icon
-                name={mobileAction === 'publish' ? 'megaphone' : mobileAction === 'csv' ? 'download' : 'settings'}
-                size={15}
-              />{' '}
-              {mobileAction === 'publish'
-                ? 'Publish All'
-                : mobileAction === 'csv'
-                  ? 'Class CSV'
-                  : 'Generate Cards'}
-            </button>
-          </div>
-
-          <div className="hidden flex-wrap items-end gap-2 sm:flex">
-            <button className="btn-primary" onClick={() => void generate()} disabled={!ready || busy}>
-              <Icon name="settings" size={15} /> Generate Cards
+              {busy ? 'Working…' : 'Generate cards'}
             </button>
             <button
               className="btn-secondary"
               onClick={() => setPublishAllOpen(true)}
-              disabled={!ready}
+              disabled={!ready || !data?.data.some((c) => c.status !== 'PUBLISHED')}
             >
-              <Icon name="megaphone" size={15} /> Publish All
+              Publish all
             </button>
             <button
               className="btn-secondary"
               onClick={() => void downloadClassCsv()}
               disabled={!ready}
             >
-              <Icon name="download" size={15} /> Class CSV
+              <Icon name="download" size={16} /> Class CSV
             </button>
           </div>
         </div>
       </div>
 
       {!ready ? (
-        <EmptyState title="Select a term and class" />
+        <div className="card">
+          <EmptyState
+            title="Choose a class"
+            hint="You can then generate, check and publish its report cards."
+            icon="file-text"
+          />
+        </div>
       ) : loading ? (
         <div className="card">
           <TableSkeleton />
         </div>
       ) : !data || data.data.length === 0 ? (
-        <EmptyState
-          title="No report cards yet"
-          hint="Click “Generate Cards” after grades have been approved."
-        />
+        <div className="card">
+          <EmptyState
+            title="No report cards yet"
+            hint="Approve this class's marks first, then press Generate cards."
+            icon="file-text"
+          />
+        </div>
       ) : (
         <>
           <div className="space-y-3 sm:hidden">
@@ -249,24 +229,26 @@ function AdminReportCards() {
                   <div className="min-w-0">
                     <Link
                       to={`/students/${c.student.id}`}
-                      className="block truncate font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                      className="block truncate font-medium text-brand-700 hover:underline dark:text-brand-300"
                     >
                       {c.student.name}
                     </Link>
-                    <div className="font-mono text-xs text-slate-400">{c.student.admissionNumber}</div>
+                    <div className="font-mono text-xs text-stone-500 dark:text-stone-400">
+                      {c.student.admissionNumber}
+                    </div>
                   </div>
-                  <Badge className={statusBadgeClass(c.status)}>{c.status}</Badge>
+                  <Badge className={statusBadgeClass(c.status)}>{statusLabel(c.status)}</Badge>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400">GPA:</span>{' '}
+                    <span className="text-stone-500 dark:text-stone-400">GPA:</span>{' '}
                     <span className="font-semibold">{c.gpa !== null ? c.gpa.toFixed(2) : '—'}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400">Position:</span>{' '}
+                    <span className="text-stone-500 dark:text-stone-400">Position:</span>{' '}
                     <span className="font-semibold">{c.position ?? '—'}</span>
                   </div>
-                  <div className="col-span-2 truncate font-mono text-xs text-slate-400">
+                  <div className="col-span-2 truncate font-mono text-xs text-stone-500 dark:text-stone-400">
                     Code: {c.verificationCode}
                   </div>
                 </div>
@@ -274,17 +256,17 @@ function AdminReportCards() {
                   <Link
                     to={`/verify/${c.verificationCode}`}
                     target="_blank"
-                    className="btn-ghost px-2 py-1 text-xs"
+                    className="btn-ghost px-2.5 py-1"
                   >
                     View
                   </Link>
-                  <button className="btn-ghost px-2 py-1 text-xs" onClick={() => void downloadPdf(c)}>
+                  <button className="btn-ghost px-2.5 py-1" onClick={() => void downloadPdf(c)}>
                     PDF
                   </button>
                   {c.status !== 'PUBLISHED' && (
                     <>
                       <button
-                        className="btn-ghost px-2 py-1 text-xs"
+                        className="btn-ghost px-2.5 py-1"
                         onClick={() => {
                           setEditing(c);
                           setTeacherRemarks(c.teacherRemarks ?? '');
@@ -294,7 +276,7 @@ function AdminReportCards() {
                         Remarks
                       </button>
                       <button
-                        className="btn-ghost px-2 py-1 text-xs text-indigo-500"
+                        className="btn-ghost px-2.5 py-1 text-brand-700 dark:text-brand-300"
                         onClick={() => void publishOne(c)}
                       >
                         Publish
@@ -308,7 +290,7 @@ function AdminReportCards() {
           <div className="card hidden overflow-hidden sm:block">
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead className="border-b border-slate-200 dark:border-slate-800">
+                <thead className="border-b border-stone-200 dark:border-stone-800">
                   <tr>
                     <th className="th">Student</th>
                     <th className="th">GPA</th>
@@ -322,36 +304,42 @@ function AdminReportCards() {
                   {data.data.map((c) => (
                     <tr
                       key={c.id}
-                      className="border-b border-slate-100 last:border-0 dark:border-slate-800"
+                      className="border-b border-stone-100 last:border-0 dark:border-stone-800"
                     >
                       <td className="td">
                         <Link
                           to={`/students/${c.student.id}`}
-                          className="font-medium text-indigo-700 hover:underline dark:text-indigo-300"
+                          className="font-medium text-brand-700 hover:underline dark:text-brand-300"
                         >
                           {c.student.name}
                         </Link>
-                        <div className="font-mono text-xs text-slate-400">
+                        <div className="font-mono text-xs text-stone-500 dark:text-stone-400">
                           {c.student.admissionNumber}
                         </div>
                       </td>
-                      <td className="td font-semibold">{c.gpa !== null ? c.gpa.toFixed(2) : '—'}</td>
+                      <td className="td font-semibold">
+                        {c.gpa !== null ? c.gpa.toFixed(2) : '—'}
+                      </td>
                       <td className="td">{c.position ?? '—'}</td>
                       <td className="td">
-                        <Badge className={statusBadgeClass(c.status)}>{c.status}</Badge>
+                        <Badge className={statusBadgeClass(c.status)}>
+                          {statusLabel(c.status)}
+                        </Badge>
                       </td>
-                      <td className="td font-mono text-xs text-slate-400">{c.verificationCode}</td>
+                      <td className="td font-mono text-xs text-stone-500 dark:text-stone-400">
+                        {c.verificationCode}
+                      </td>
                       <td className="td text-right">
                         <div className="flex justify-end gap-1">
                           <Link
                             to={`/verify/${c.verificationCode}`}
                             target="_blank"
-                            className="btn-ghost px-2 py-1 text-xs"
+                            className="btn-ghost px-2.5 py-1"
                           >
                             View
                           </Link>
                           <button
-                            className="btn-ghost px-2 py-1 text-xs"
+                            className="btn-ghost px-2.5 py-1"
                             onClick={() => void downloadPdf(c)}
                           >
                             PDF
@@ -359,7 +347,7 @@ function AdminReportCards() {
                           {c.status !== 'PUBLISHED' && (
                             <>
                               <button
-                                className="btn-ghost px-2 py-1 text-xs"
+                                className="btn-ghost px-2.5 py-1"
                                 onClick={() => {
                                   setEditing(c);
                                   setTeacherRemarks(c.teacherRemarks ?? '');
@@ -369,7 +357,7 @@ function AdminReportCards() {
                                 Remarks
                               </button>
                               <button
-                                className="btn-ghost px-2 py-1 text-xs text-indigo-500"
+                                className="btn-ghost px-2.5 py-1 text-brand-700 dark:text-brand-300"
                                 onClick={() => void publishOne(c)}
                               >
                                 Publish
@@ -390,20 +378,26 @@ function AdminReportCards() {
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
-        title={`Remarks — ${editing?.student.name ?? ''}`}
+        title={`Remarks: ${editing?.student.name ?? ''}`}
       >
         <div className="space-y-4">
           <div>
-            <label className="label">Class teacher's remarks</label>
+            <label className="label" htmlFor="reportcards-f4">
+              Class teacher's remarks
+            </label>
             <textarea
+              id="reportcards-f4"
               className="input min-h-20"
               value={teacherRemarks}
               onChange={(e) => setTeacherRemarks(e.target.value)}
             />
           </div>
           <div>
-            <label className="label">Principal's remarks</label>
+            <label className="label" htmlFor="reportcards-f5">
+              Principal's remarks
+            </label>
             <textarea
+              id="reportcards-f5"
               className="input min-h-20"
               value={principalRemarks}
               onChange={(e) => setPrincipalRemarks(e.target.value)}
@@ -414,7 +408,7 @@ function AdminReportCards() {
               Cancel
             </button>
             <button className="btn-primary" onClick={() => void saveRemarks()} disabled={busy}>
-              Save Remarks
+              Save remarks
             </button>
           </div>
         </div>
@@ -425,7 +419,7 @@ function AdminReportCards() {
         busy={busy}
         title="Publish all report cards"
         message="Publish every generated report card for this class? Students and parents will be notified and cards become publicly verifiable via QR code."
-        confirmText="Publish All"
+        confirmText="Publish all"
         onConfirm={() => void publishAll()}
         onCancel={() => setPublishAllOpen(false)}
       />
@@ -487,25 +481,30 @@ function MineReportCards() {
           <TableSkeleton />
         </div>
       ) : !data?.data.length ? (
-        <EmptyState
-          title="No report cards available"
-          hint="You'll be notified as soon as a report card is published."
-        />
+        <div className="card">
+          <EmptyState
+            title="No report cards yet"
+            hint="You'll be notified as soon as a report card is published."
+            icon="file-text"
+          />
+        </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.data.map((c) => (
             <div key={c.id} className="card p-5">
               <div className="text-sm font-semibold">{c.semesterName}</div>
-              <div className="mt-1 text-xs text-slate-400">Published {fmtDate(c.publishedAt)}</div>
-              <div className="mt-1 font-mono text-xs text-slate-400">
+              <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                Published {fmtDate(c.publishedAt)}
+              </div>
+              <div className="mt-1 font-mono text-xs text-stone-500 dark:text-stone-400">
                 Verify code: {c.verificationCode}
               </div>
               <div className="mt-4 flex gap-2">
                 <Link
                   to={`/verify/${c.verificationCode}`}
-                  className="btn-primary flex-1 px-3 py-1.5 text-xs"
+                  className="btn-primary flex-1 px-3 py-1.5"
                 >
-                  View Card
+                  View card
                 </Link>
                 <button
                   className="btn-secondary flex-1 px-3 py-1.5 text-xs"
@@ -527,8 +526,12 @@ export default function ReportCards() {
   return (
     <div>
       <PageHeader
-        title="Report Cards"
-        subtitle="Generate, publish and download report cards."
+        title="Report cards"
+        subtitle={
+          hasRole('ADMIN', 'TEACHER')
+            ? 'Generate, publish and download report cards.'
+            : 'View or download each published report card.'
+        }
       />
       {hasRole('ADMIN', 'TEACHER') ? <AdminReportCards /> : <MineReportCards />}
     </div>

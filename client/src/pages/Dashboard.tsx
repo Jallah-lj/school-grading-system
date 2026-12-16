@@ -1,342 +1,366 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { Chart } from '../components/Chart';
+import { GpaTrend } from '../components/Chart';
 import { Icon } from '../components/Icon';
-import { Badge, EmptyState, PageHeader, StatCard, TableSkeleton } from '../components/ui';
+import { SubjectResults } from '../components/SubjectResults';
+import { Badge, EmptyState, PageHeader, Stat, StatStrip } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useQuery } from '../lib/useQuery';
+import { useStudentResults } from '../lib/useStudentResults';
 import { cx, fmtDate, gradeBadgeClass, ordinal } from '../lib/utils';
 
-import type { ChartConfiguration } from 'chart.js';
+import type { DashboardStats, TeacherRow } from '../lib/types';
 
-import type { DashboardStats, StudentResultsResponse, TeacherRow } from '../lib/types';
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
+      <div className="skeleton h-28" />
+      <div className="skeleton h-72" />
+    </div>
+  );
+}
 
-const statIcon = (path: string) => (
-  <svg
-    className="h-5 w-5"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d={path} />
-  </svg>
-);
+function LoadError({ message, retry }: { message: string | null; retry: () => void }) {
+  return (
+    <div className="card">
+      <EmptyState
+        title="We couldn't load your dashboard"
+        hint={message ?? undefined}
+        icon="warning"
+        action={
+          <button className="btn-secondary" onClick={retry}>
+            Try again
+          </button>
+        }
+      />
+    </div>
+  );
+}
+
+/** How many results earned each letter, best grade first. */
+function GradeDistribution({ rows: unsorted }: { rows: DashboardStats['distribution'] }) {
+  // "B+" must come before "B", which plain alphabetical order gets wrong.
+  const rank = (letter: string) =>
+    letter.charCodeAt(0) * 10 + (letter.endsWith('+') ? 0 : letter.endsWith('-') ? 2 : 1);
+  const rows = [...unsorted].sort((a, b) => rank(a.letter) - rank(b.letter));
+  const total = rows.reduce((sum, r) => sum + r.count, 0);
+  const top = Math.max(...rows.map((r) => r.count));
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r) => (
+        <li key={r.letter} className="grid grid-cols-[2rem_1fr_6.5rem] items-center gap-3 text-sm">
+          <span className="font-semibold text-stone-900 dark:text-white">{r.letter}</span>
+          <span className="h-5 rounded-sm bg-stone-100 dark:bg-stone-800">
+            <span
+              className={cx(
+                'block h-full rounded-sm',
+                r.letter.startsWith('F') ? 'bg-rose-700' : 'bg-brand-600 dark:bg-brand-400',
+              )}
+              style={{ width: `${(r.count / top) * 100}%` }}
+            />
+          </span>
+          <span className="text-right tabular-nums text-stone-600 dark:text-stone-400">
+            {r.count} ({Math.round((r.count / total) * 100)}%)
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const RELEASE_STEPS = [
+  {
+    title: 'Enter marks',
+    text: 'Teachers fill in and submit their marks sheets.',
+    to: '/grade-entry',
+    link: 'Open grade entry',
+  },
+  {
+    title: 'Approve',
+    text: 'Check each sheet. Grades and positions are worked out for you.',
+    to: '/approvals',
+    link: 'Open approvals',
+  },
+  {
+    title: 'Publish',
+    text: 'Release results, then generate the report cards.',
+    to: '/report-cards',
+    link: 'Open report cards',
+  },
+];
+
+/** Shown until the active term has results, in place of a page of empty charts. */
+function TermNotPublished({ term }: { term: string }) {
+  return (
+    <section className="card p-5 sm:p-6">
+      <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-white">
+        {term} has no published results yet
+      </h2>
+      <p className="mt-1 max-w-prose text-sm text-stone-600 dark:text-stone-400">
+        Grade distribution, top students and recent results appear here after the last step.
+      </p>
+      <ol className="mt-5 grid gap-5 md:grid-cols-3">
+        {RELEASE_STEPS.map((s, i) => (
+          <li key={s.title} className="border-t-2 border-brand-700 pt-3 dark:border-brand-400">
+            <div className="font-semibold text-stone-900 dark:text-white">
+              {i + 1}. {s.title}
+            </div>
+            <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">{s.text}</p>
+            <Link
+              to={s.to}
+              className="mt-2 inline-block py-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              {s.link}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function StudentRanking({
+  title,
+  hint,
+  rows,
+}: {
+  title: string;
+  hint: string;
+  rows: DashboardStats['topStudents'];
+}) {
+  return (
+    <section className="card overflow-hidden">
+      <div className="px-5 pb-3 pt-4">
+        <h2 className="card-title">{title}</h2>
+        <p className="text-sm text-stone-600 dark:text-stone-400">{hint}</p>
+      </div>
+      <table className="w-full">
+        <thead className="sr-only">
+          <tr>
+            <th>Student</th>
+            <th>Average</th>
+            <th>GPA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.studentId} className="border-t border-stone-200 dark:border-stone-800">
+              <td className="td pl-5">
+                <Link
+                  to={`/students/${s.studentId}`}
+                  className="font-medium text-stone-900 hover:underline dark:text-white"
+                >
+                  {s.name}
+                </Link>
+                <div className="text-stone-500 dark:text-stone-400">{s.className}</div>
+              </td>
+              <td className="td text-right text-stone-600 dark:text-stone-400">
+                {s.average.toFixed(1)}%
+              </td>
+              <td className="td w-28 whitespace-nowrap pr-5 text-right font-semibold">
+                {s.gpa.toFixed(2)} GPA
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
 
 function AdminDashboard() {
-  const { data, loading } = useQuery(
+  const { data, loading, error, refetch } = useQuery(
     () => api.get<DashboardStats>('/analytics/dashboard').then((r) => r.data),
     [],
   );
 
-  if (loading || !data) {
-    return (
-      <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="skeleton h-28" />
-          ))}
-        </div>
-        <div className="skeleton h-72" />
-      </div>
-    );
-  }
+  if (loading) return <DashboardSkeleton />;
+  if (!data) return <LoadError message={error} retry={() => void refetch()} />;
 
-  const distConfig: ChartConfiguration<'doughnut'> = {
-    type: 'doughnut',
-    data: {
-      labels: data.distribution.map((d) => d.letter),
-      datasets: [
-        {
-          data: data.distribution.map((d) => d.count),
-          backgroundColor: ['#2d5442', '#6fa086', '#b8933d', '#d97706', '#5c7040', '#e11d48'],
-          borderWidth: 0,
-        },
-      ],
-    },
-    options: {
-      maintainAspectRatio: false,
-      cutout: '62%',
-      plugins: { legend: { position: 'right' } },
-    },
-  };
-
-  const trendConfig: ChartConfiguration = {
-    type: 'line',
-    data: {
-      labels: data.gpaTrend.map((t) => `${t.semester}`),
-      datasets: [
-        {
-          label: 'School average GPA',
-          data: data.gpaTrend.map((t) => t.average),
-          borderColor: '#2d5442',
-          backgroundColor: 'rgba(45,84,66,0.12)',
-          fill: true,
-          tension: 0.35,
-          pointRadius: 4,
-          pointBackgroundColor: '#2d5442',
-        },
-      ],
-    },
-    options: {
-      maintainAspectRatio: false,
-      scales: { y: { min: 0, max: 4 } },
-      plugins: { legend: { display: false } },
-    },
-  };
+  const term = data.activeSemester?.name ?? 'This term';
+  const pending = data.pendingSubmissions;
+  const hasResults = data.distribution.length > 0;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
+      {pending > 0 && (
+        <Link
+          to="/approvals"
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg border border-gold-400 bg-gold-100 px-5 py-4 text-stone-900 transition-colors hover:bg-gold-200 dark:border-gold-700 dark:bg-gold-950 dark:text-gold-100 dark:hover:bg-gold-900"
+        >
+          <span>
+            <span className="block font-semibold">
+              {pending} marks {pending === 1 ? 'sheet is' : 'sheets are'} waiting for your approval
+            </span>
+            <span className="text-sm">
+              Results stay hidden from families until you approve them.
+            </span>
+          </span>
+          <span className="font-semibold underline underline-offset-4">Review now</span>
+        </Link>
+      )}
+
+      <StatStrip>
+        <Stat
           label="Students"
           value={data.counts.students}
-          tone="brand"
-          hint={`${data.counts.teachers} teachers · ${data.counts.classes} classes · ${data.counts.subjects} subjects`}
-          icon={statIcon(
-            'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75',
-          )}
+          hint={`in ${data.counts.classes} classes`}
         />
-        <StatCard
-          label="Average Performance"
+        <Stat
+          label="Teachers"
+          value={data.counts.teachers}
+          hint={`covering ${data.counts.subjects} subjects`}
+        />
+        <Stat
+          label="Average score"
           value={data.averagePerformance !== null ? `${data.averagePerformance}%` : '—'}
-          tone="emerald"
-          hint={data.activeSemester ? data.activeSemester.name : undefined}
-          icon={statIcon('M23 6l-9.5 9.5-5-5L1 18M17 6h6v6')}
+          hint={data.averagePerformance !== null ? term : `${term}, not published`}
         />
-        <Link to="/approvals" className="block" title="Open the approval inbox">
-          <StatCard
-            label="Pending Submissions"
-            value={data.pendingSubmissions}
-            tone={data.pendingSubmissions > 0 ? 'rose' : 'brand'}
-            hint={
-              data.pendingSubmissions > 0
-                ? 'awaiting approval — click to review'
-                : 'grade grids awaiting approval'
-            }
-            icon={statIcon('M12 8v4l3 3M21 12a9 9 0 11-18 0 9 9 0 0118 0z')}
-          />
-        </Link>
-        <StatCard
-          label="Active Term"
-          value={data.activeSemester ? data.activeSemester.name : '—'}
-          hint={data.activeSemester?.academicYear?.name}
-          tone="brand"
-          icon={statIcon(
-            'M8 7V3M16 7V3M3 11h18M5 5h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z',
-          )}
-        />
-      </div>
+        <Stat label="Current term" value={term} hint={data.activeSemester?.academicYear?.name} />
+      </StatStrip>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card p-5">
-          <h3 className="mb-4 font-semibold">
-            Grade Distribution {data.activeSemester ? `— ${data.activeSemester.name}` : ''}
-          </h3>
-          {data.distribution.length > 0 ? (
-            <Chart config={distConfig} />
-          ) : (
-            <EmptyState
-              title="No published results yet"
-              hint="Approve and publish grades to see the distribution."
+      {!hasResults && <TermNotPublished term={term} />}
+
+      <div className={cx('grid items-start gap-6', hasResults && 'lg:grid-cols-[3fr_2fr]')}>
+        {hasResults && (
+          <section className="card p-5">
+            <h2 className="card-title mb-4">Grades awarded in {term}</h2>
+            <GradeDistribution rows={data.distribution} />
+          </section>
+        )}
+        {data.gpaTrend.length > 0 && (
+          <section className="card p-5">
+            <h2 className="card-title mb-3">School average GPA</h2>
+            <GpaTrend
+              label="Average GPA"
+              points={data.gpaTrend.map((t) => ({ term: t.semester, gpa: t.average ?? 0 }))}
             />
-          )}
-        </div>
-        <div className="card p-5">
-          <h3 className="mb-4 font-semibold">School GPA Trend</h3>
-          {data.gpaTrend.length > 0 ? (
-            <Chart config={trendConfig} />
-          ) : (
-            <EmptyState title="No GPA records yet" />
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {[
-          {
-            title: 'Top Students',
-            icon: 'award' as const,
-            iconClass: 'text-amber-500',
-            rows: data.topStudents,
-            good: true,
-          },
-          {
-            title: 'Students Needing Support',
-            icon: 'warning' as const,
-            iconClass: 'text-rose-500',
-            rows: data.bottomStudents,
-            good: false,
-          },
-        ].map((panel) => (
-          <div key={panel.title} className="card overflow-hidden">
-            <h3 className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-              <Icon name={panel.icon} size={18} className={panel.iconClass} /> {panel.title}
-            </h3>
-            {panel.rows.length === 0 ? (
-              <EmptyState title="No data" />
-            ) : (
-              <table className="w-full">
-                <tbody>
-                  {panel.rows.map((s, i) => (
-                    <tr
-                      key={s.studentId}
-                      className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                    >
-                      <td className="td w-10 text-center font-bold text-slate-400">{i + 1}</td>
-                      <td className="td">
-                        <div className="font-medium">{s.name}</div>
-                        <div className="text-xs text-slate-400">{s.className}</div>
-                      </td>
-                      <td className="td text-right">
-                        <span
-                          className={cx(
-                            'font-bold',
-                            panel.good ? 'text-emerald-500' : 'text-rose-500',
-                          )}
-                        >
-                          {s.gpa.toFixed(2)}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {' '}
-                          GPA · {s.average.toFixed(0)}%
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div className="card overflow-hidden">
-        <h3 className="border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-          Recent Published Results
-        </h3>
-        {data.recentResults.length === 0 ? (
-          <EmptyState title="Nothing published yet" />
-        ) : (
-          <>
-          <div className="divide-y divide-stone-100 md:hidden dark:divide-stone-800">
-            {data.recentResults.map((r) => (
-              <div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <div className="font-medium">{r.student}</div>
-                  <div className="text-xs text-stone-500">{r.subject}</div>
-                  <div className="mt-1 text-[11px] text-stone-400">{fmtDate(r.computedAt)}</div>
-                </div>
-                <div className="text-right">
-                  <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                  <div className="mt-1 text-sm font-semibold">{r.percentage.toFixed(1)}%</div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="th">Student</th>
-                  <th className="th">Subject</th>
-                  <th className="th">Score</th>
-                  <th className="th">Grade</th>
-                  <th className="th">Computed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.recentResults.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                  >
-                    <td className="td font-medium">{r.student}</td>
-                    <td className="td">{r.subject}</td>
-                    <td className="td">{r.percentage.toFixed(1)}%</td>
-                    <td className="td">
-                      <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                    </td>
-                    <td className="td text-slate-400">{fmtDate(r.computedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
+          </section>
         )}
       </div>
+
+      {hasResults && (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <StudentRanking
+              title="Top students"
+              hint={`Highest GPA in ${term}`}
+              rows={data.topStudents}
+            />
+            <StudentRanking
+              title="Lowest GPA"
+              hint="Students who may need extra support"
+              rows={data.bottomStudents}
+            />
+          </div>
+
+          <section className="card overflow-hidden">
+            <h2 className="card-title px-5 py-4">Recently published</h2>
+            <ul className="divide-y divide-stone-200 border-t border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+              {data.recentResults.map((r) => (
+                <li key={r.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                  <div className="min-w-0 flex-1 sm:flex sm:gap-6">
+                    <div className="font-medium text-stone-900 sm:w-56 dark:text-white">
+                      {r.student}
+                    </div>
+                    <div className="text-stone-600 dark:text-stone-400">{r.subject}</div>
+                  </div>
+                  <span className="hidden text-stone-500 sm:block dark:text-stone-400">
+                    {fmtDate(r.computedAt)}
+                  </span>
+                  <span className="w-16 text-right font-semibold tabular-nums">
+                    {r.percentage.toFixed(1)}%
+                  </span>
+                  <Badge className={cx('min-w-9 justify-center', gradeBadgeClass(r.letterGrade))}>
+                    {r.letterGrade}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
     </div>
   );
 }
 
 function TeacherDashboard() {
-  const { data, loading } = useQuery(
+  const { data, loading, error, refetch } = useQuery(
     () => api.get<TeacherRow>('/teachers/me').then((r) => r.data),
     [],
   );
-  if (loading || !data) return <TableSkeleton rows={3} cols={3} />;
+  if (loading) return <DashboardSkeleton />;
+  if (!data) return <LoadError message={error} retry={() => void refetch()} />;
+
+  // Group by class. A class taught in two subjects still counts its students once.
+  const classes = [...new Map(data.assignments.map((a) => [a.classRoom.id, a.classRoom])).values()];
+  const students = classes.reduce((sum, c) => sum + (c._count?.students ?? 0), 0);
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Assigned Subjects"
-          value={new Set(data.assignments.map((a) => a.subject.id)).size}
-          tone="brand"
-          icon={statIcon(
-            'M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z',
-          )}
-        />
-        <StatCard
-          label="Assigned Classes"
-          value={new Set(data.assignments.map((a) => a.classRoom.id)).size}
-          tone="moss"
-          icon={statIcon('M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2V9z')}
-        />
-        <StatCard
-          label="Total Students Taught"
-          value={data.assignments.reduce((a, x) => a + (x.classRoom._count?.students ?? 0), 0)}
-          tone="emerald"
-          icon={statIcon('M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8')}
-        />
-      </div>
-      <div className="card overflow-hidden">
-        <h3 className="border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-          My Teaching Assignments
-        </h3>
-        {data.assignments.length === 0 ? (
+      <StatStrip cols={3}>
+        <Stat label="Students you teach" value={students} />
+        <Stat label="Classes" value={classes.length} />
+        <Stat label="Subjects" value={new Set(data.assignments.map((a) => a.subject.id)).size} />
+      </StatStrip>
+
+      {data.assignments.length === 0 ? (
+        <div className="card">
           <EmptyState
-            title="No assignments yet"
-            hint="Ask an administrator to assign subjects and classes."
+            title="No classes assigned yet"
+            hint="Ask an administrator to assign your subjects and classes."
           />
-        ) : (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-            {data.assignments.map((a, i) => (
-              <Link
-                key={i}
-                to={`/grade-entry?classId=${a.classRoom.id}&subjectId=${a.subject.id}`}
-                className="card p-4 transition hover:border-brand-400 hover:shadow-md"
-              >
-                <div className="font-semibold">{a.subject.name}</div>
-                <div className="text-sm text-slate-400">
-                  {a.subject.code} · {a.classRoom.name} {a.classRoom.stream}
+        </div>
+      ) : (
+        <section>
+          <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-white">
+            Your marks sheets
+          </h2>
+          <div className="mt-3 grid items-start gap-6 lg:grid-cols-2">
+            {classes.map((c) => (
+              <div key={c.id} className="card overflow-hidden">
+                <div className="flex items-baseline justify-between gap-3 px-5 py-4">
+                  <h3 className="card-title">
+                    {c.name} {c.stream}
+                  </h3>
+                  <span className="text-sm text-stone-600 dark:text-stone-400">
+                    {c._count?.students ?? 0} students
+                  </span>
                 </div>
-                <div className="mt-2 text-xs text-slate-400">
-                  {a.classRoom._count?.students ?? 0} students
-                </div>
-                <div className="mt-3 flex items-center gap-1 text-sm font-semibold text-brand-700 dark:text-brand-300">
-                  Enter marks <Icon name="arrow-right" size={14} />
-                </div>
-              </Link>
+                <ul>
+                  {data.assignments
+                    .filter((a) => a.classRoom.id === c.id)
+                    .map((a) => (
+                      <li
+                        key={a.subject.id}
+                        className="border-t border-stone-200 dark:border-stone-800"
+                      >
+                        <Link
+                          to={`/grade-entry?classId=${c.id}&subjectId=${a.subject.id}`}
+                          className="group flex min-h-14 items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-brand-50 dark:hover:bg-stone-800"
+                        >
+                          <span>
+                            <span className="font-medium text-stone-900 dark:text-white">
+                              {a.subject.name}
+                            </span>{' '}
+                            <span className="text-sm text-stone-500 dark:text-stone-400">
+                              {a.subject.code}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-sm font-semibold text-brand-700 group-hover:underline dark:text-brand-300">
+                            Enter marks
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              </div>
             ))}
           </div>
-        )}
-      </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -347,145 +371,99 @@ function StudentDashboard() {
   const children = user?.parent?.children ?? [];
   const [childId, setChildId] = useState(children[0]?.id ?? '');
   const targetId = isParent ? childId : user?.student?.id;
-  const selectedChild = children.find((c) => c.id === childId) ?? children[0];
-  const semesterLabel =
-    isParent && selectedChild ? `Viewing ${selectedChild.user.name}` : undefined;
-
-  const { data, loading } = useQuery(
-    () =>
-      targetId
-        ? api.get<StudentResultsResponse>(`/students/${targetId}/results`).then((r) => r.data)
-        : Promise.resolve(undefined),
-    [targetId],
-  );
+  const child = children.find((c) => c.id === childId);
+  const { data, loading, error, refetch } = useStudentResults(targetId);
 
   if (!targetId)
     return (
-      <EmptyState
-        title="No student linked"
-        hint="Contact the school to link a student to your account."
-      />
+      <div className="card">
+        <EmptyState
+          title="No student linked"
+          hint="Contact the school to link a student to your account."
+          icon="users"
+        />
+      </div>
     );
-  if (loading || !data) return <TableSkeleton rows={4} cols={4} />;
 
   return (
     <div className="space-y-6">
       {isParent && children.length > 1 && (
-        <div className="card flex flex-wrap items-center gap-3 p-4">
-          <label className="text-sm font-medium text-slate-600 dark:text-slate-300" htmlFor="child-switcher">
-            Child
+        <div className="max-w-sm">
+          <label className="label" htmlFor="child-switcher">
+            Showing results for
           </label>
           <select
             id="child-switcher"
-            className="input max-w-xs"
+            className="input"
             value={childId}
             onChange={(e) => setChildId(e.target.value)}
           >
             {children.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.user.name} —{' '}
+                {c.user.name} ·{' '}
                 {c.classRoom ? `${c.classRoom.name} ${c.classRoom.stream}` : c.admissionNumber}
               </option>
             ))}
           </select>
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="GPA"
-          value={data.gpa ? data.gpa.gpa.toFixed(2) : '—'}
-          tone="brand"
-          hint={`of 4.00`}
-          icon={statIcon(
-            'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+
+      {loading ? (
+        <DashboardSkeleton />
+      ) : !data ? (
+        <LoadError message={error} retry={() => void refetch()} />
+      ) : (
+        <>
+          {data.waitingFor && (
+            <p className="text-sm text-stone-700 dark:text-stone-300">
+              <strong className="font-semibold">{data.waitingFor} is not published yet.</strong>{' '}
+              These are the results from {data.semester.name}. You&apos;ll get a notification when
+              new ones are out.
+            </p>
           )}
-        />
-        <StatCard
-          label="Class Position"
-          value={data.gpa?.position ? ordinal(data.gpa.position) : '—'}
-          tone="emerald"
-          hint={data.gpa?.classSize ? `of ${data.gpa.classSize} students` : undefined}
-          icon={statIcon('M23 6l-9.5 9.5-5-5L1 18M17 6h6v6')}
-        />
-        <StatCard
-          label="Average Score"
-          value={data.gpa ? `${data.gpa.average.toFixed(1)}%` : '—'}
-          tone="moss"
-          hint={data.semester?.name}
-          icon={statIcon('M18 20V10M12 20V4M6 20v-6')}
-        />
-      </div>
-      <div className="card overflow-hidden">
-        <h3 className="border-b border-slate-200 px-5 py-3.5 font-semibold dark:border-slate-800">
-          Latest Published Results{' '}
-          {semesterLabel && (
-            <span className="ml-2 text-sm font-normal text-slate-400">({semesterLabel})</span>
+          {data.gpa && (
+            <StatStrip cols={3}>
+              <Stat
+                label="Average score"
+                value={`${data.gpa.average.toFixed(1)}%`}
+                hint={data.semester.name}
+              />
+              <Stat
+                label="Position in class"
+                value={data.gpa.position ? ordinal(data.gpa.position) : '—'}
+                hint={data.gpa.classSize ? `of ${data.gpa.classSize} students` : undefined}
+              />
+              <Stat label="GPA" value={data.gpa.gpa.toFixed(2)} hint="out of 4.00" />
+            </StatStrip>
           )}
-        </h3>
-        {data.results.length === 0 ? (
-          <EmptyState
-            title="No published results yet"
-            hint="You'll be notified when grades are published."
-          />
-        ) : (
-          <>
-          <div className="divide-y divide-stone-100 md:hidden dark:divide-stone-800">
-            {data.results.map((r) => (
-              <div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div>
-                  <div className="font-medium">{r.subject.name}</div>
-                  <div className="text-xs text-stone-500">{r.remark}</div>
-                </div>
-                <div className="text-right">
-                  <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                  <div className="mt-1 text-sm font-semibold">{r.percentage.toFixed(1)}%</div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full">
-              <thead className="border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="th">Subject</th>
-                  <th className="th">Score</th>
-                  <th className="th">Grade</th>
-                  <th className="th">Point</th>
-                  <th className="th">Rank</th>
-                  <th className="th">Remark</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.results.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="border-b border-slate-100 last:border-0 dark:border-slate-800"
-                  >
-                    <td className="td">
-                      <span className="font-medium">{r.subject.name}</span>{' '}
-                      <span className="text-xs text-slate-400">{r.subject.code}</span>
-                    </td>
-                    <td className="td font-semibold">{r.percentage.toFixed(1)}%</td>
-                    <td className="td">
-                      <Badge className={gradeBadgeClass(r.letterGrade)}>{r.letterGrade}</Badge>
-                    </td>
-                    <td className="td">{r.gradePoint.toFixed(1)}</td>
-                    <td className="td">{ordinal(r.position)}</td>
-                    <td className="td text-slate-500 dark:text-slate-400">{r.remark}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </>
-        )}
-      </div>
-      <Link
-        to="/grades"
-        className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
-      >
-        View full academic progress <Icon name="arrow-right" size={14} />
-      </Link>
+          <section className="card overflow-hidden">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-stone-200 px-4 py-4 sm:px-5 dark:border-stone-800">
+              <h2 className="card-title">
+                {isParent && child ? `${child.user.name.split(' ')[0]}'s results` : 'Your results'},{' '}
+                {data.semester.name}
+              </h2>
+              <Link
+                to="/grades"
+                className="text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300"
+              >
+                All terms
+              </Link>
+            </div>
+            {data.results.length === 0 ? (
+              <EmptyState
+                title="No published results yet"
+                hint="You'll get a notification when grades are published."
+                icon="book"
+              />
+            ) : (
+              <SubjectResults results={data.results} />
+            )}
+          </section>
+          <Link to="/report-cards" className="btn-secondary">
+            <Icon name="file-text" size={16} /> Report cards
+          </Link>
+        </>
+      )}
     </div>
   );
 }
@@ -493,17 +471,16 @@ function StudentDashboard() {
 export default function Dashboard() {
   const { user, hasRole } = useAuth();
   const subtitle = hasRole('ADMIN')
-    ? 'Enrolment, results and pending approvals at a glance.'
+    ? 'Enrolment, results and what needs your attention.'
     : hasRole('TEACHER')
-      ? 'Your classes, assignments and recent activity.'
-      : 'Latest results, GPA and class position.';
+      ? 'Pick a class and subject to enter marks.'
+      : hasRole('PARENT')
+        ? "Your child's latest published results."
+        : 'Your latest published results.';
 
   return (
     <div>
-      <PageHeader
-        title={`Welcome, ${user?.name.split(' ')[0]}`}
-        subtitle={subtitle}
-      />
+      <PageHeader title={`Welcome, ${user?.name.split(' ')[0]}`} subtitle={subtitle} />
       {hasRole('ADMIN') ? (
         <AdminDashboard />
       ) : hasRole('TEACHER') ? (

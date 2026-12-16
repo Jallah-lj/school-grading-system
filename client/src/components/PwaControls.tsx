@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 
 import { Icon } from './Icon';
 
-type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type InstallPrompt = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: string }>;
+};
 
 export function PwaControls() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -32,9 +35,17 @@ export function PwaControls() {
 
   return (
     <div className="flex items-center gap-1.5">
-      {!online && <span className="hidden rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 sm:inline dark:bg-amber-500/20 dark:text-amber-200">Offline</span>}
+      {!online && (
+        <span className="hidden rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800 sm:inline dark:bg-amber-500/20 dark:text-amber-200">
+          Offline
+        </span>
+      )}
       {prompt && (
-        <button className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => void install()} title="Install this app on your device">
+        <button
+          className="btn-secondary px-2.5 py-1.5 text-xs"
+          onClick={() => void install()}
+          title="Install this app on your device"
+        >
           <Icon name="download" size={15} /> <span className="hidden sm:inline">Install app</span>
         </button>
       )}

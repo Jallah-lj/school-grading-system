@@ -21,7 +21,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Modal open={open} onClose={onCancel} title={title}>
-      <p className="mb-6 text-sm text-slate-600 dark:text-slate-300">{message}</p>
+      <p className="mb-6 text-sm text-stone-600 dark:text-stone-300">{message}</p>
       <div className="flex justify-end gap-2">
         <button className="btn-secondary" onClick={onCancel}>
           Cancel
