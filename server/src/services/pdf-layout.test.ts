@@ -198,7 +198,7 @@ function opBottom(op: DrawOp): number {
   }
 }
 
-/** Footer ops are the final 4 appends (gold rule, navy band, note, page number). */
+/** Footer ops are the final 4 appends (gold rule, green band, note, page number). */
 const contentOps = (p: PdfPage): DrawOp[] => p.ops.slice(0, -4);
 
 function assertPageFooter(p: PdfPage, index: number, total: number): void {
@@ -207,7 +207,7 @@ function assertPageFooter(p: PdfPage, index: number, total: number): void {
   assert.equal((goldRule as { fill?: string }).fill, COLOR.gold);
   assert.equal(band.kind, 'rect', 'footer band missing');
   const bandRect = band as { y: number; h: number; fill?: string };
-  assert.equal(bandRect.fill, COLOR.navy, 'footer band must be navy');
+  assert.equal(bandRect.fill, COLOR.primary, 'footer band must be green');
   assert.equal(bandRect.y, PAGE.height - FOOTER_H, 'footer band must sit at the page bottom');
   assert.equal(bandRect.h, FOOTER_H);
   assert.equal(note.kind, 'text');
@@ -266,7 +266,7 @@ function estimateWidthSafe(): boolean {
   assert.equal(pages.length, 1, 'an 8-subject card fits on one page');
   const p = pages[0];
 
-  // Certificate header: serif letter-spaced title, navy/gold double rule, bands.
+  // Certificate header: serif letter-spaced title, green/gold double rule, bands.
   assert.ok(
     texts(p).some(
       (t) =>
@@ -278,14 +278,14 @@ function estimateWidthSafe(): boolean {
   );
   assert.ok(
     texts(p).some(
-      (t) => t.text === school.name && t.font === FONT.serifBold && t.color === COLOR.navy,
+      (t) => t.text === school.name && t.font === FONT.serifBold && t.color === COLOR.primary,
     ),
     'serif school name missing',
   );
   assert.ok(hasText(p, `“${school.motto}”`), 'italic motto missing');
   assert.ok(
-    p.ops.some((o) => o.kind === 'line' && o.color === COLOR.navy && o.width === 2),
-    'navy rule missing',
+    p.ops.some((o) => o.kind === 'line' && o.color === COLOR.primary && o.width === 2),
+    'green rule missing',
   );
   assert.ok(
     p.ops.some((o) => o.kind === 'line' && o.color === COLOR.gold),
@@ -293,9 +293,9 @@ function estimateWidthSafe(): boolean {
   );
   assert.ok(
     p.ops.some(
-      (o) => o.kind === 'rect' && o.y === 0 && (o as { fill?: string }).fill === COLOR.navy,
+      (o) => o.kind === 'rect' && o.y === 0 && (o as { fill?: string }).fill === COLOR.primary,
     ),
-    'top navy band missing',
+    'top green band missing',
   );
 
   // Details grid + summary band.
@@ -307,17 +307,17 @@ function estimateWidthSafe(): boolean {
     p.ops.some(
       (o) =>
         o.kind === 'rect' &&
-        (o as { fill?: string }).fill === COLOR.navy &&
+        (o as { fill?: string }).fill === COLOR.primary &&
         (o as { h: number }).h === 34,
     ),
-    'navy summary band missing',
+    'green summary band missing',
   );
   assert.ok(hasText(p, 'TERM GPA') && hasText(p, '3.85'), 'summary values missing');
 
-  // Ruled table: navy header + gold underline, grades in bold navy ink (no pills).
+  // Ruled table: green header + gold underline, grades in bold green ink (no pills).
   assert.ok(
-    texts(p).some((t) => t.text === 'A+' && t.font === FONT.serifBold && t.color === COLOR.navy),
-    'grade must print in navy serif ink',
+    texts(p).some((t) => t.text === 'A+' && t.font === FONT.serifBold && t.color === COLOR.primary),
+    'grade must print in green serif ink',
   );
   assert.ok(
     !p.ops.some((o) => o.kind === 'rect' && (o as { h: number }).h === 14),
@@ -356,14 +356,14 @@ function estimateWidthSafe(): boolean {
     ),
   );
 
-  // Table continues with a fresh navy header on page 2.
+  // Table continues with a fresh green header on page 2.
   assert.ok(
     hasText(pages[1], 'SUBJECT'),
     'results table header must repeat on the continuation page',
   );
   assert.ok(
     pages[1].ops.some(
-      (o) => o.kind === 'rect' && o.y === 0 && (o as { fill?: string }).fill === COLOR.navy,
+      (o) => o.kind === 'rect' && o.y === 0 && (o as { fill?: string }).fill === COLOR.primary,
     ),
     'continuation band missing',
   );
@@ -394,7 +394,7 @@ function estimateWidthSafe(): boolean {
       const followed = p.ops.some(
         (o) =>
           o.kind === 'rect' &&
-          (o as { fill?: string }).fill === COLOR.navy &&
+          (o as { fill?: string }).fill === COLOR.primary &&
           Math.abs((o as { h: number }).h - 18) < 0.01 &&
           o.y > t.y &&
           o.y < t.y + 60,

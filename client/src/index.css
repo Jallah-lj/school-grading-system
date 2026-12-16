@@ -226,7 +226,7 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 8mm;
+    margin: 6mm;
   }
   body {
     background: #fff !important;
@@ -242,12 +242,13 @@
   .verify-paper {
     width: 100% !important;
     max-width: none !important;
-    break-inside: avoid-page;
-    page-break-inside: avoid;
   }
   .print-area {
     box-shadow: none !important;
-    border: none !important;
+  }
+  .verify-paper tr,
+  .verify-paper section {
+    break-inside: avoid;
   }
   .print-area,
   .print-area * {

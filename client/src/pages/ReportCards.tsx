@@ -252,21 +252,21 @@ function AdminReportCards() {
                     Code: {c.verificationCode}
                   </div>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1">
+                <div className="mt-3 grid grid-cols-2 gap-2">
                   <Link
                     to={`/verify/${c.verificationCode}`}
                     target="_blank"
-                    className="btn-ghost px-2.5 py-1"
+                    className="btn-secondary"
                   >
                     View
                   </Link>
-                  <button className="btn-ghost px-2.5 py-1" onClick={() => void downloadPdf(c)}>
+                  <button className="btn-secondary" onClick={() => void downloadPdf(c)}>
                     PDF
                   </button>
                   {c.status !== 'PUBLISHED' && (
                     <>
                       <button
-                        className="btn-ghost px-2.5 py-1"
+                        className="btn-secondary"
                         onClick={() => {
                           setEditing(c);
                           setTeacherRemarks(c.teacherRemarks ?? '');
@@ -276,7 +276,7 @@ function AdminReportCards() {
                         Remarks
                       </button>
                       <button
-                        className="btn-ghost px-2.5 py-1 text-brand-700 dark:text-brand-300"
+                        className="btn-secondary text-brand-700 dark:text-brand-300"
                         onClick={() => void publishOne(c)}
                       >
                         Publish
