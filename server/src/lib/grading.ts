@@ -20,6 +20,8 @@ export interface WeightedScore {
   maxScore: number;
   /** Score actually obtained (0 when the mark is missing). */
   score: number;
+  /** Excused work is left out, and the remaining weights are scaled up to 100%. */
+  excused?: boolean;
 }
 
 export interface GradedSubjectResult {
@@ -36,7 +38,8 @@ export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 1
  * Weighted percentage across assessment components.
  * percentage = Σ(weight × score / maxScore) / Σ(weight) × 100
  */
-export function computeWeightedPercentage(scores: WeightedScore[]): number {
+export function computeWeightedPercentage(all: WeightedScore[]): number {
+  const scores = all.filter((s) => !s.excused);
   const totalWeight = scores.reduce((acc, s) => acc + s.weight, 0);
   if (totalWeight <= 0) return 0;
   const earned = scores.reduce((acc, s) => {

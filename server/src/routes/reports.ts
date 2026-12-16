@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { AppError } from '../lib/errors';
 import { ah, parseQuery, toCsv } from '../lib/helpers';
+import { ABSENCE_LABEL } from '../lib/marks';
 import { prisma } from '../lib/prisma';
 import { authenticate, authorize } from '../middleware/auth';
 import { ensureEnrollments } from '../services/results.service';
@@ -46,7 +47,7 @@ reportsRouter.get(
       prisma.assessmentComponent.findMany({ where: { subjectId }, orderBy: { type: 'asc' } }),
       prisma.gradeEntry.findMany({
         where: { subjectId, semesterId, studentId: { in: studentIds } },
-        select: { studentId: true, componentId: true, score: true },
+        select: { studentId: true, componentId: true, score: true, absence: true },
       }),
       prisma.subjectResult.findMany({
         where: { subjectId, semesterId, studentId: { in: studentIds } },
@@ -57,7 +58,12 @@ reportsRouter.get(
     ]);
 
     const resultByStudent = new Map(results.map((r) => [r.studentId, r]));
-    const scoreMap = new Map(entries.map((e) => [`${e.studentId}:${e.componentId}`, e.score]));
+    const scoreMap = new Map(
+      entries.map((e) => [
+        `${e.studentId}:${e.componentId}`,
+        e.absence ? ABSENCE_LABEL[e.absence] : e.score,
+      ]),
+    );
 
     const header = [
       'Admission No',

@@ -1,3 +1,5 @@
+import type { Absence } from './marks';
+
 export type Role = 'ADMIN' | 'TEACHER' | 'STUDENT' | 'PARENT';
 export type GradeStatus = 'EMPTY' | 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'PUBLISHED';
 
@@ -119,9 +121,14 @@ export interface GradeScale {
 export interface GradeGrid {
   students: { id: string; name: string; admissionNumber: string }[];
   components: AssessmentComponent[];
-  entries: Record<string, Record<string, { score: number; status: string }>>;
+  entries: Record<
+    string,
+    Record<string, { score: number; absence?: Absence | null; status: string }>
+  >;
   status: GradeStatus;
   editable: boolean;
+  /** The sheet was submitted before, so changes need a reason and are kept in the history. */
+  requiresReason?: boolean;
 }
 
 export interface SubjectResultRow {

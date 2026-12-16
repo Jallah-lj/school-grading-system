@@ -31,6 +31,14 @@ enum GradeStatus {
   PUBLISHED
 }
 
+/// Why a student has no score for an assessment.
+/// EXCUSED is left out of the total. The other two count as zero.
+enum MarkAbsence {
+  ABSENT
+  EXCUSED
+  NOT_SUBMITTED
+}
+
 enum ReportCardStatus {
   GENERATED
   PUBLISHED
@@ -98,7 +106,8 @@ model PasswordResetCode {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  code      String   // 6-digit numeric code
+  code      String   // keyed hash of the 6-digit code, never the code itself
+  attempts  Int      @default(0) // guesses used; the code dies after MAX_RESET_ATTEMPTS
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())
@@ -128,6 +137,7 @@ model StudentProfile {
 
   enrollments    Enrollment[]
   gradeEntries   GradeEntry[]
+  gradeChanges   GradeChange[]
   subjectResults SubjectResult[]
   gpaRecords     GPARecord[]
   reportCards    ReportCard[]
@@ -280,7 +290,8 @@ model GradeEntry {
   semester     Semester            @relation(fields: [semesterId], references: [id], onDelete: Cascade)
   componentId  String
   component    AssessmentComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
-  score        Float
+  score        Float               // 0 when `absence` is set
+  absence      MarkAbsence?
   status       GradeStatus         @default(DRAFT)
   enteredById  String?
   enteredBy    TeacherProfile?     @relation("GradeEntryAuthor", fields: [enteredById], references: [id])
@@ -295,6 +306,31 @@ model GradeEntry {
 
   @@unique([studentId, componentId, semesterId])
   @@index([subjectId, semesterId, status])
+}
+
+/// One row per change to a mark after its sheet was first submitted.
+/// Rows are only ever added. No route edits or deletes them.
+model GradeChange {
+  id            String       @id @default(cuid())
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId     String
+  classId       String
+  semesterId    String
+  componentId   String
+  componentName String       // kept as text so the record survives later renames
+  oldScore      Float?       // null = the cell was blank
+  oldAbsence    MarkAbsence?
+  newScore      Float?
+  newAbsence    MarkAbsence?
+  statusBefore  GradeStatus?
+  reason        String
+  changedById   String?
+  changedByName String
+  createdAt     DateTime     @default(now())
+
+  @@index([classId, subjectId, semesterId, createdAt])
+  @@index([studentId])
 }
 
 model SubjectResult {

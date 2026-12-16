@@ -16,6 +16,7 @@ import jwt from 'jsonwebtoken';
 
 import { createApp } from '../app';
 import { prisma } from '../lib/prisma';
+import { EmailNotificationProvider } from '../services/emailService';
 
 // ── Prisma mock helpers ──────────────────────────────────────────────────────
 // We override methods on the real prisma singleton so routes that import it
@@ -84,9 +85,12 @@ interface TestRequest {
   raw(): Promise<TestResponse>;
 }
 
+let requestNo = 0;
 function request(app: ReturnType<typeof createApp>) {
   function makeReq(method: string, path: string): TestRequest {
-    const headers: Record<string, string> = {};
+    // Each request comes from its own address, so the login rate limit stays out of the way.
+    requestNo += 1;
+    const headers: Record<string, string> = { 'X-Forwarded-For': `10.0.${requestNo >> 8}.${requestNo & 255}` };
     let body: unknown;
     const chain: TestRequest = {
       set(name: string, value: string) { headers[name] = value; return chain; },
@@ -275,135 +279,124 @@ export async function runApiTests() {
     assert.equal((res.body as { user: { role: string } }).user.role, 'ADMIN');
   });
 
-  // ── Password reset code flow ──────────────────────────────────────────────
+  // ── Password reset ────────────────────────────────────────────────────────
+  // A tiny in-memory stand-in for the code table, so limits are really exercised.
+  type CodeRow = { id: string; userId: string; code: string; attempts: number; usedAt: Date | null; expiresAt: Date; createdAt: Date };
+  const resetSetup = (isActive = true) => {
+    const rows: CodeRow[] = [];
+    const sent: { to: string; text: string }[] = [];
+    let passwordUpdates = 0;
+    stub('user', 'findUnique', async (args: { where?: { email?: string } }) =>
+      args.where?.email === users.admin.email
+        ? { id: users.admin.id, email: users.admin.email, name: users.admin.name, isActive }
+        : null,
+    );
+    stub('user', 'update', async () => { passwordUpdates++; return {}; });
+    stub('passwordResetCode', 'count', async () => rows.length);
+    stub('passwordResetCode', 'create', async (args: { data?: Record<string, unknown> }) => {
+      const row = { id: `c${rows.length}`, attempts: 0, usedAt: null, createdAt: new Date(), ...args.data } as CodeRow;
+      rows.push(row);
+      return row;
+    });
+    stub('passwordResetCode', 'findFirst', async () =>
+      [...rows].reverse().find((r) => !r.usedAt && r.expiresAt > new Date()) ?? null,
+    );
+    stub('passwordResetCode', 'updateMany', async (args: Record<string, unknown>) => {
+      const where = args.where as { id?: string; attempts?: { lt: number } };
+      const data = args.data as { usedAt?: Date; attempts?: unknown };
+      const hit = rows.filter(
+        (r) => !r.usedAt && (!where.id || r.id === where.id) && (!where.attempts || r.attempts < where.attempts.lt),
+      );
+      for (const r of hit) {
+        if (data.usedAt) r.usedAt = data.usedAt;
+        if (data.attempts) r.attempts += 1;
+      }
+      return { count: hit.length };
+    });
+    process.env.SMTP_HOST = 'smtp.test';
+    process.env.SMTP_USER = 'test';
+    EmailNotificationProvider.prototype.sendEmail = async (o) => {
+      sent.push({ to: o.to, text: o.text ?? '' });
+      return { sent: true };
+    };
+    return { rows, sent, updates: () => passwordUpdates };
+  };
+  const codeIn = (text: string) => /\b\d{6}\b/.exec(text)![0];
+  const forgot = (email: string) => api.post('/api/auth/forgot-password').send({ email });
+  const reset = (code: string, newPassword = 'NewPassword1') =>
+    api.post('/api/auth/reset-password').send({ email: users.admin.email, code, newPassword });
 
-  await t('POST /api/auth/forgot-password → returns 6-digit code for valid email', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'hash',
-    }));
-    stub('passwordResetCode', 'updateMany', async () => ({ count: 0 }));
-    stub('passwordResetCode', 'create', async (args: { data?: Record<string, unknown> }) => ({
-      id: 'code-1', ...(args.data ?? {}),
-    }));
-    stub('refreshToken', 'updateMany', async () => ({ count: 0 }));
-    const res = await api.post('/api/auth/forgot-password').send({ email: users.admin.email }).expect(200);
-    const body = res.body as { success: boolean; code?: string; message?: string };
-    assert.equal(body.success, true);
-    assert.ok(body.code, 'Should return a code');
-    assert.equal(body.code!.length, 6, 'Code should be 6 digits');
-    assert.ok(/^\d{6}$/.test(body.code!), 'Code should be numeric');
+  await t('forgot-password → emails the code and never returns it', async () => {
+    const { sent, rows } = resetSetup();
+    const res = await forgot(users.admin.email).expect(200);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.to, users.admin.email);
+    const code = codeIn(sent[0]!.text);
+    assert.ok(!res.text.includes(code), 'the response must not contain the code');
+    assert.ok(!rows[0]!.code.includes(code), 'the code must not be stored in plain text');
   });
 
-  await t('POST /api/auth/forgot-password → returns success without code for unknown email', async () => {
-    stub('user', 'findUnique', async () => null);
-    const res = await api.post('/api/auth/forgot-password').send({ email: 'nobody@example.com' }).expect(200);
-    const body = res.body as { success: boolean; code?: string };
-    assert.equal(body.success, true);
-    assert.equal(body.code, undefined, 'Should not return a code for unknown email');
+  await t('forgot-password → same answer for unknown and disabled accounts', async () => {
+    const known = resetSetup();
+    const a = await forgot(users.admin.email).expect(200);
+    const b = await forgot('nobody@example.com').expect(200);
+    assert.deepEqual(a.body, b.body);
+    assert.equal(known.sent.length, 1);
+    const disabled = resetSetup(false);
+    const c = await forgot(users.admin.email).expect(200);
+    assert.deepEqual(a.body, c.body);
+    assert.equal(disabled.sent.length, 0);
   });
 
-  await t('POST /api/auth/forgot-password → returns success for inactive user', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: false, passwordHash: 'hash',
-    }));
-    const res = await api.post('/api/auth/forgot-password').send({ email: users.admin.email }).expect(200);
-    const body = res.body as { success: boolean; code?: string };
-    assert.equal(body.success, true);
-    assert.equal(body.code, undefined, 'Should not return a code for inactive user');
+  await t('forgot-password → points to the school office when email is not set up', async () => {
+    const { rows } = resetSetup();
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    const res = await forgot(users.admin.email).expect(200);
+    assert.equal((res.body as { delivery: string }).delivery, 'office');
+    assert.equal(rows.length, 0);
   });
 
-  await t('POST /api/auth/verify-reset-code → validates correct code', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'hash',
-    }));
-    stub('passwordResetCode', 'findFirst', async () => ({
-      id: 'code-1', userId: users.admin.id, code: '123456',
-      usedAt: null, expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    }));
-    const res = await api.post('/api/auth/verify-reset-code').send({
-      email: users.admin.email,
-      code: '123456',
-    }).expect(200);
-    assert.equal((res.body as { valid: boolean }).valid, true);
-    assert.equal((res.body as { userId: string }).userId, users.admin.id);
+  await t('forgot-password → at most 3 codes per hour for one account', async () => {
+    const { sent } = resetSetup();
+    for (let i = 0; i < 5; i++) await forgot(users.admin.email).expect(200);
+    assert.equal(sent.length, 3);
   });
 
-  await t('POST /api/auth/verify-reset-code → rejects wrong code', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'hash',
-    }));
-    stub('passwordResetCode', 'findFirst', async () => null);
-    const res = await api.post('/api/auth/verify-reset-code').send({
-      email: users.admin.email,
-      code: '000000',
-    }).expect(400);
-    assert.equal((res.body as { error: { code: string } }).error.code, 'INVALID_CODE');
+  await t('reset-password → works once with the emailed code', async () => {
+    const { sent, updates } = resetSetup();
+    await forgot(users.admin.email).expect(200);
+    const code = codeIn(sent[0]!.text);
+    await reset(code).expect(200);
+    assert.equal(updates(), 1);
+    await reset(code).expect(400);
+    assert.equal(updates(), 1);
   });
 
-  await t('POST /api/auth/verify-reset-code → rejects for unknown user', async () => {
-    stub('user', 'findUnique', async () => null);
-    const res = await api.post('/api/auth/verify-reset-code').send({
-      email: 'nobody@example.com',
-      code: '123456',
-    }).expect(404);
-    assert.equal((res.body as { error: { code: string } }).error.code, 'USER_NOT_FOUND');
+  await t('reset-password → five wrong guesses kill the code', async () => {
+    const { sent, updates } = resetSetup();
+    await forgot(users.admin.email).expect(200);
+    const code = codeIn(sent[0]!.text);
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await reset(wrong).expect(400);
+    await reset(code).expect(400);
+    assert.equal(updates(), 0);
   });
 
-  await t('POST /api/auth/reset-password → resets password with valid code', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'old-hash',
-    }));
-    stub('passwordResetCode', 'findFirst', async () => ({
-      id: 'code-1', userId: users.admin.id, code: '123456',
-      usedAt: null, expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    }));
-    stub('passwordResetCode', 'update', async () => ({ id: 'code-1', usedAt: new Date() }));
-    stub('user', 'update', async () => ({ id: users.admin.id, passwordHash: 'new-hash' }));
-    stub('refreshToken', 'updateMany', async () => ({ count: 0 }));
-    const res = await api.post('/api/auth/reset-password').send({
-      email: users.admin.email,
-      code: '123456',
-      newPassword: 'new-secure-password-123',
-    }).expect(200);
-    assert.equal((res.body as { success: boolean }).success, true);
-    assert.ok((res.body as { message: string }).message.includes('reset successfully'));
+  await t('reset-password → an unknown account looks like a wrong code', async () => {
+    resetSetup();
+    const a = await reset('000000').expect(400);
+    const b = await api.post('/api/auth/reset-password')
+      .send({ email: 'nobody@example.com', code: '000000', newPassword: 'NewPassword1' }).expect(400);
+    assert.deepEqual(a.body, b.body);
   });
 
-  await t('POST /api/auth/reset-password → rejects invalid code', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'hash',
-    }));
-    stub('passwordResetCode', 'findFirst', async () => null);
-    const res = await api.post('/api/auth/reset-password').send({
-      email: users.admin.email,
-      code: '000000',
-      newPassword: 'NewPassword1',
-    }).expect(400);
-    assert.equal((res.body as { error: { code: string } }).error.code, 'INVALID_CODE');
+  await t('reset-password → rejects a weak password', async () => {
+    resetSetup();
+    await reset('123456', 'short').expect(422);
   });
-
-  await t('POST /api/auth/reset-password → rejects short password', async () => {
-    stub('user', 'findUnique', async () => ({
-      id: users.admin.id, email: users.admin.email, name: users.admin.name,
-      role: 'ADMIN', isActive: true, passwordHash: 'hash',
-    }));
-    stub('passwordResetCode', 'findFirst', async () => ({
-      id: 'code-1', userId: users.admin.id, code: '123456',
-      usedAt: null, expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-    }));
-    const res = await api.post('/api/auth/reset-password').send({
-      email: users.admin.email,
-      code: '123456',
-      newPassword: 'short',
-    }).expect(422);
-    assert.equal((res.body as { error: { code: string } }).error.code, 'VALIDATION_ERROR');
-  });
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
 
   // ── RBAC ─────────────────────────────────────────────────────────────────
   console.log('\n── RBAC / Permissions ──');

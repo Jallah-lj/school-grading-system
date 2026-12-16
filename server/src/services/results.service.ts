@@ -58,25 +58,34 @@ export async function recomputeSubjectResults(
       studentId: { in: studentIds },
       status: { in: ['APPROVED', 'PUBLISHED'] },
     },
-    select: { studentId: true, componentId: true, score: true },
+    select: { studentId: true, componentId: true, score: true, absence: true },
   });
 
-  const scoresByStudent = new Map<string, Map<string, number>>();
+  const scoresByStudent = new Map<string, Map<string, { score: number; excused: boolean }>>();
   for (const e of entries) {
     if (!scoresByStudent.has(e.studentId)) scoresByStudent.set(e.studentId, new Map());
-    scoresByStudent.get(e.studentId)!.set(e.componentId, e.score);
+    scoresByStudent.get(e.studentId)!.set(e.componentId, {
+      score: e.score,
+      excused: e.absence === 'EXCUSED',
+    });
   }
 
+  const withoutResult: string[] = [];
   const computedRows: { studentId: string; percentage: number }[] = [];
 
   for (const studentId of studentIds) {
     const studentScores = scoresByStudent.get(studentId);
-    if (!studentScores || studentScores.size === 0) continue; // no approved marks yet
+    // Nothing approved yet, or excused from all of it: there is no result to give.
+    if (!studentScores || components.every((c) => studentScores.get(c.id)?.excused)) {
+      withoutResult.push(studentId);
+      continue;
+    }
 
     const weighted = components.map((c) => ({
       weight: c.weight,
       maxScore: c.maxScore,
-      score: studentScores.get(c.id) ?? 0,
+      score: studentScores.get(c.id)?.score ?? 0,
+      excused: studentScores.get(c.id)?.excused ?? false,
     }));
     const result = computeSubjectResult(weighted, bands);
 
@@ -103,6 +112,13 @@ export async function recomputeSubjectResults(
       },
     });
     computedRows.push({ studentId, percentage: result.percentage });
+  }
+
+  // Drop results left over from before a correction removed their marks.
+  if (withoutResult.length > 0) {
+    await prisma.subjectResult.deleteMany({
+      where: { subjectId, semesterId, studentId: { in: withoutResult } },
+    });
   }
 
   // Subject ranking within the class (competition ranking, ties share position)
@@ -139,7 +155,10 @@ export async function recomputeGpas(
       where: { studentId, semesterId },
       include: { subject: { select: { creditUnits: true } } },
     });
-    if (results.length === 0) continue;
+    if (results.length === 0) {
+      await prisma.gPARecord.deleteMany({ where: { studentId, semesterId } });
+      continue;
+    }
 
     const gpa = computeGpa(
       results.map((r) => ({ gradePoint: r.gradePoint, creditUnits: r.subject.creditUnits })),

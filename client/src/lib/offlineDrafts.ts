@@ -1,3 +1,5 @@
+import type { MarkValue } from './marks';
+
 export type GradeDraft = {
   key: string;
   savedAt: string;
@@ -5,7 +7,8 @@ export type GradeDraft = {
     classId: string;
     subjectId: string;
     semesterId: string;
-    entries: { studentId: string; scores: Record<string, number | null> }[];
+    entries: { studentId: string; scores: Record<string, MarkValue> }[];
+    reason?: string;
   };
 };
 
